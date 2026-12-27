@@ -451,6 +451,23 @@ def _build_invoices(seed: str) -> tuple[InvoiceSpec, ...]:
                 f"Support line: {phone}"
             )
 
+        # Two in five are loose prose with a decoy figure: rules break here, so a model earns its place.
+        if idx % 5 in (1, 3):
+            old = _format_amount(subtotal + rng.randint(2, 9) * 10, currency, amt_var, use_indian)
+            prose = (
+                f"morning! the {vendor} people rang about the {item1}. They raised it on {date_str}. "
+                f"Goods alone were {f_sub}, but all told we owe them {f_tot}. The {old} from last time is already settled.",
+                f"{item1} arrived. The paperwork from {vendor} is dated {date_str}. We had been quoted {old}, "
+                f"but with everything added it works out to {f_tot}, and that is what has to go out this week.",
+                f"Reminder for {staff}: {f_tot} is still open with {vendor} (raised {date_str}, ref {order_no}). "
+                f"Their earlier estimate of {old} no longer applies.",
+                f"{staff}, can you settle up with {vendor}? {qty1} of {item1}, billed {date_str}. "
+                f"The figure before extras was {f_sub}; the one to actually transfer is {f_tot}.",
+                f"Not paid yet!! slip from {vendor}, {date_str}, {item1}. {f_tot} covers everything. "
+                f"Ignore the {old} scribbled at the top, that was a guess. Ring {phone} if unsure.",
+            )
+            text = prose[rng.randrange(len(prose))]
+
         invoices.append(
             InvoiceSpec(
                 id=inv_id,

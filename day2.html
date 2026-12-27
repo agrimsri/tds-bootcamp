@@ -114,11 +114,11 @@ with httpx, and tell me which header the server actually requires.</code></pre><
 # dependencies = ["httpx", "selectolax"]
 # ///
 import httpx
-from selectolax.parser import HTMLParser
+from selectolax.lexbor import LexborHTMLParser
 
 r = httpx.get("https://books.toscrape.com/", timeout=20)
 r.raise_for_status()
-page = HTMLParser(r.content)                  # pass bytes; the parser reads the encoding
+page = LexborHTMLParser(r.content)                  # pass bytes; the parser reads the encoding
 
 for book in page.css("article.product_pod")[:3]:
     title = book.css_first("h3 a").attributes["title"]

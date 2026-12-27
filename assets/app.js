@@ -2301,6 +2301,582 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 17. Widget: validate (FastAPI query validation simulator for /price)
+  // ---------------------------------------------------------------------------
+  function initValidate(widget) {
+    const PRICES = { tea: 20, coffee: 35 };
+    const idBase = `val-w-${Math.random().toString(36).slice(2, 7)}`;
+    const itemId = `${idBase}-item`;
+    const qtyId = `${idBase}-qty`;
+
+    const itemInput = el("input", {
+      type: "text",
+      id: itemId,
+      className: "val-input",
+      value: "tea",
+      spellcheck: "false",
+      autocomplete: "off",
+    });
+    itemInput.value = "tea";
+
+    const qtyInput = el("input", {
+      type: "text",
+      id: qtyId,
+      className: "val-input",
+      value: "3",
+      placeholder: "blank = default 1",
+      spellcheck: "false",
+      autocomplete: "off",
+    });
+    qtyInput.value = "3";
+
+    const EXAMPLES = [
+      { label: "tea, 3", item: "tea", qty: "3" },
+      { label: "coffee (default qty)", item: "coffee", qty: "" },
+      { label: "cake, 2", item: "cake", qty: "2" },
+      { label: "tea, abc", item: "tea", qty: "abc" },
+      { label: "tea, 0", item: "tea", qty: "0" },
+      { label: "tea, 101", item: "tea", qty: "101" },
+      { label: "(missing item)", item: "", qty: "2" },
+    ];
+
+    const exampleRow = el("div", {
+      className: "sel-examples",
+      role: "group",
+      "aria-label": "Example inputs",
+    });
+    EXAMPLES.forEach((ex) => {
+      const btn = el("button", {
+        type: "button",
+        className: "btn-secondary sel-chip",
+        textContent: ex.label,
+      });
+      btn.addEventListener("click", () => {
+        itemInput.value = ex.item;
+        qtyInput.value = ex.qty;
+        render();
+        itemInput.focus();
+      });
+      exampleRow.appendChild(btn);
+    });
+
+    const urlCode = el("code", { className: "val-url" });
+    const statusChip = el("span", { className: "http-status-chip" });
+    const bodyPre = el("pre", { className: "http-pre" });
+    const live = makeLive("");
+
+    function evaluate(itemRaw, qtyRaw) {
+      const params = [];
+      if (itemRaw !== "") params.push(`item=${encodeURIComponent(itemRaw)}`);
+      if (qtyRaw !== "") params.push(`quantity=${encodeURIComponent(qtyRaw)}`);
+      const url = `/price${params.length ? "?" + params.join("&") : ""}`;
+
+      const errors = [];
+      let parsedQty = 1;
+
+      if (itemRaw === "") {
+        errors.push({
+          type: "missing",
+          loc: ["query", "item"],
+          msg: "Field required",
+          input: null,
+        });
+      }
+
+      if (qtyRaw !== "") {
+        if (!/^[+-]?\d+$/.test(qtyRaw)) {
+          errors.push({
+            type: "int_parsing",
+            loc: ["query", "quantity"],
+            msg: "Input should be a valid integer, unable to parse string as an integer",
+            input: qtyRaw,
+          });
+        } else {
+          parsedQty = Number(qtyRaw);
+          if (parsedQty < 1) {
+            errors.push({
+              type: "greater_than_equal",
+              loc: ["query", "quantity"],
+              msg: "Input should be greater than or equal to 1",
+              input: qtyRaw,
+              ctx: { ge: 1 },
+            });
+          } else if (parsedQty > 100) {
+            errors.push({
+              type: "less_than_equal",
+              loc: ["query", "quantity"],
+              msg: "Input should be less than or equal to 100",
+              input: qtyRaw,
+              ctx: { le: 100 },
+            });
+          }
+        }
+      }
+
+      if (errors.length > 0) {
+        const extra =
+          itemRaw !== "" && !Object.prototype.hasOwnProperty.call(PRICES, itemRaw)
+            ? " Validation runs before your function, so 422 is returned even though the item is unknown."
+            : "";
+        return {
+          url,
+          status: 422,
+          reason: "Unprocessable Entity",
+          body: { detail: errors },
+          note: `422: FastAPI rejected the request shape before calling price().${extra}`,
+          tone: "bad",
+        };
+      }
+
+      if (!Object.prototype.hasOwnProperty.call(PRICES, itemRaw)) {
+        return {
+          url,
+          status: 404,
+          reason: "Not Found",
+          body: { detail: "unknown item" },
+          note: `404: "${itemRaw}" passed validation as text, so your code ran and raised HTTPException(404).`,
+          tone: "bad",
+        };
+      }
+
+      const total = PRICES[itemRaw] * parsedQty;
+      const defaultNote = qtyRaw === "" ? " Used default quantity=1." : "";
+      return {
+        url,
+        status: 200,
+        reason: "OK",
+        body: { item: itemRaw, total },
+        note: `200: valid request. ${parsedQty} × ${itemRaw} (${PRICES[itemRaw]}) = ${total}.${defaultNote}`,
+        tone: "ok",
+      };
+    }
+
+    function render() {
+      const res = evaluate(itemInput.value.trim(), qtyInput.value.trim());
+      urlCode.textContent = `GET ${res.url}`;
+      statusChip.textContent = `${res.status} ${res.reason}`;
+      statusChip.className = "http-status-chip";
+      if (res.status === 200) statusChip.classList.add("is-2xx");
+      else statusChip.classList.add("is-4xx");
+      bodyPre.textContent = JSON.stringify(res.body, null, 2);
+      setLive(live, res.note, res.tone);
+    }
+
+    itemInput.addEventListener("input", render);
+    qtyInput.addEventListener("input", render);
+
+    widget.appendChild(
+      makeWidgetHeader("Request validation simulator", "GET /price?item=&quantity= (int, 1..100)")
+    );
+    widget.appendChild(
+      el("div", { className: "val-controls" }, [
+        el("label", { for: itemId, className: "widget-field" }, [
+          el("span", { textContent: "item (tea or coffee)" }),
+          itemInput,
+        ]),
+        el("label", { for: qtyId, className: "widget-field" }, [
+          el("span", { textContent: "quantity (int, 1..100, blank = 1)" }),
+          qtyInput,
+        ]),
+      ])
+    );
+    widget.appendChild(exampleRow);
+    widget.appendChild(
+      el("div", { className: "http-panel" }, [
+        el("div", { className: "http-panel-head" }, [urlCode, statusChip]),
+        bodyPre,
+      ])
+    );
+    widget.appendChild(live);
+    render();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 18. Widget: cors (preflight vs simple request simulator)
+  // ---------------------------------------------------------------------------
+  function initCors(widget) {
+    const API_ORIGIN = "http://127.0.0.1:8000";
+    const idBase = `cors-w-${Math.random().toString(36).slice(2, 7)}`;
+    const pageId = `${idBase}-page`;
+    const allowId = `${idBase}-allow`;
+    const methodId = `${idBase}-method`;
+    const keyId = `${idBase}-key`;
+    const callerId = `${idBase}-caller`;
+
+    const pageSelect = el("select", { id: pageId }, [
+      el("option", { value: "http://127.0.0.1:5500", textContent: "http://127.0.0.1:5500" }),
+      el("option", { value: "https://alice.github.io", textContent: "https://alice.github.io" }),
+      el("option", { value: "https://evil.example", textContent: "https://evil.example" }),
+      el("option", { value: API_ORIGIN, textContent: `${API_ORIGIN} (same origin)` }),
+    ]);
+
+    const allowSelect = el("select", { id: allowId }, [
+      el("option", { value: "practice", textContent: '["http://127.0.0.1:5500"]' }),
+      el("option", { value: "none", textContent: "[] (none)" }),
+      el("option", { value: "pages", textContent: '["https://alice.github.io"]' }),
+      el("option", { value: "wildcard", textContent: '["*"] (everyone)' }),
+    ]);
+
+    const methodSelect = el("select", { id: methodId }, [
+      el("option", { value: "GET", textContent: "GET" }),
+      el("option", { value: "DELETE", textContent: "DELETE" }),
+    ]);
+
+    const callerSelect = el("select", { id: callerId }, [
+      el("option", { value: "browser", textContent: "Browser" }),
+      el("option", { value: "curl", textContent: "curl" }),
+    ]);
+
+    const keyCheck = el("input", { type: "checkbox", id: keyId });
+    const keyLabel = el("label", { for: keyId, className: "cors-check" }, [
+      keyCheck,
+      el("span", { textContent: "Send X-API-Key header" }),
+    ]);
+
+    const preflightBadge = el("span", { className: "http-status-chip" });
+    const preflightPre = el("pre", { className: "http-pre" });
+    const actualBadge = el("span", { className: "http-status-chip" });
+    const actualPre = el("pre", { className: "http-pre" });
+    const receivedVal = el("strong");
+    const readableVal = el("strong");
+    const receivedCard = el("div", { className: "cors-outcome-card" }, [
+      el("small", { textContent: "Server received actual request?" }),
+      receivedVal,
+    ]);
+    const readableCard = el("div", { className: "cors-outcome-card" }, [
+      el("small", { textContent: "Caller can read response?" }),
+      readableVal,
+    ]);
+    const live = makeLive("");
+
+    function allowedList(mode) {
+      if (mode === "practice") return ["http://127.0.0.1:5500"];
+      if (mode === "pages") return ["https://alice.github.io"];
+      if (mode === "wildcard") return ["*"];
+      return [];
+    }
+
+    function render() {
+      const pageOrigin = pageSelect.value;
+      const allowMode = allowSelect.value;
+      const allowed = allowedList(allowMode);
+      const method = methodSelect.value;
+      const sendKey = keyCheck.checked;
+      const caller = callerSelect.value;
+
+      const sameOrigin = pageOrigin === API_ORIGIN;
+      const isBrowser = caller === "browser";
+      const needsPreflight = isBrowser && !sameOrigin && (method !== "GET" || sendKey);
+      const originAllowed = allowed.includes("*") || allowed.includes(pageOrigin);
+      const methodAllowed = method === "GET"; // matches snippet: allow_methods=["GET"]
+      const acaoHeader = allowMode === "wildcard" ? "*" : originAllowed ? pageOrigin : null;
+
+      let serverReceived = true;
+      let canRead = true;
+      let preText = "";
+      let preStatus = "Not needed";
+      let preCls = "is-3xx";
+      let actText = "";
+      let actStatus = "Sent";
+      let actCls = "is-2xx";
+      let note = "";
+      let tone = "ok";
+
+      const reqHdrs = [
+        `${method} /stats HTTP/1.1`,
+        "Host: 127.0.0.1:8000",
+      ];
+      if (isBrowser) reqHdrs.push(`Origin: ${pageOrigin}`);
+      if (sendKey) reqHdrs.push("X-API-Key: your-key");
+
+      if (!isBrowser) {
+        preText = "curl is not a browser.\nNo preflight is sent; CORS headers are ignored.";
+        preStatus = "Skipped (curl)";
+        actText = reqHdrs.join("\n") + "\n\n-> 200 OK (caller reads full body)";
+        note = "curl ignores CORS completely. Only browsers enforce allow_origins; use authentication to lock endpoints.";
+        tone = "ok";
+      } else if (sameOrigin) {
+        preText = `Page origin equals API origin (${API_ORIGIN}).\nNo CORS check or preflight is needed.`;
+        preStatus = "Same origin";
+        actText = reqHdrs.join("\n") + "\n\n-> 200 OK (page reads response)";
+        note = "Same-origin requests are allowed by default with no preflight.";
+        tone = "ok";
+      } else if (needsPreflight) {
+        const preLines = [
+          "OPTIONS /stats HTTP/1.1",
+          `Origin: ${pageOrigin}`,
+          `Access-Control-Request-Method: ${method}`,
+        ];
+        if (sendKey) preLines.push("Access-Control-Request-Headers: X-API-Key");
+
+        const preOk = originAllowed && methodAllowed;
+        if (preOk) {
+          preStatus = "200 OK";
+          preCls = "is-2xx";
+          preLines.push(
+            "",
+            "<- HTTP/1.1 200 OK",
+            `<- Access-Control-Allow-Origin: ${acaoHeader}`,
+            "<- Access-Control-Allow-Methods: GET",
+            "<- Access-Control-Allow-Headers: X-API-Key"
+          );
+          actText = reqHdrs.join("\n") + `\n\n<- HTTP/1.1 200 OK\n<- Access-Control-Allow-Origin: ${acaoHeader}`;
+          actStatus = "Sent (readable)";
+          actCls = "is-2xx";
+          note =
+            allowMode === "wildcard"
+              ? 'Preflight passed because allow_origins=["*"]. Both the request and response work, but any site on the internet can read the response (check cors rejects "*").'
+              : "Preflight passed, so the browser sent the actual request and let the page read the response.";
+          tone = allowMode === "wildcard" ? "bad" : "ok";
+        } else {
+          serverReceived = false;
+          canRead = false;
+          preStatus = "Blocked";
+          preCls = "is-4xx";
+          const why = [];
+          if (!originAllowed) why.push("origin not in allow_origins");
+          if (!methodAllowed) why.push(`method ${method} not in allow_methods=["GET"]`);
+          preLines.push(
+            "",
+            `<- HTTP/1.1 400 Bad Request (${why.join("; ")})`
+          );
+          actText = "Not sent.\nThe failed preflight stopped the browser before sending the actual request.";
+          actStatus = "Not sent";
+          actCls = "is-4xx";
+          const reasonParts = [];
+          if (method !== "GET") reasonParts.push("non-simple method DELETE");
+          if (sendKey) reasonParts.push("custom header X-API-Key");
+          note = `Preflight required (${reasonParts.join(" + ")}) and failed (${why.join("; ")}). The server never received the ${method} request.`;
+          tone = "bad";
+        }
+        preText = preLines.join("\n");
+      } else {
+        // Cross-origin simple GET without X-API-Key: NO preflight.
+        preText = "Simple GET with no custom headers.\nThe browser does not send a preflight OPTIONS request.";
+        preStatus = "Not needed";
+        if (originAllowed) {
+          actText = reqHdrs.join("\n") + `\n\n<- HTTP/1.1 200 OK\n<- Access-Control-Allow-Origin: ${acaoHeader}`;
+          actStatus = "Sent (readable)";
+          actCls = "is-2xx";
+          note =
+            allowMode === "wildcard"
+              ? 'No preflight needed. allow_origins=["*"] lets this page (and every other site) read the response; check cors rejects "*".'
+              : "No preflight needed. The server received GET /stats and returned the matching Access-Control-Allow-Origin header, so the page can read it.";
+          tone = allowMode === "wildcard" ? "bad" : "ok";
+        } else {
+          canRead = false;
+          actText =
+            reqHdrs.join("\n") +
+            "\n\n<- HTTP/1.1 200 OK (no matching Access-Control-Allow-Origin)\nBrowser blocks JavaScript from reading the body.";
+          actStatus = "Sent (blocked)";
+          actCls = "is-4xx";
+          note =
+            "Simple cross-origin GET still reached the server (look at the server logs!). The browser hid the response from JavaScript because the origin is not allowed.";
+          tone = "bad";
+        }
+      }
+
+      preflightBadge.textContent = preStatus;
+      preflightBadge.className = `http-status-chip ${preCls}`;
+      preflightPre.textContent = preText;
+
+      actualBadge.textContent = actStatus;
+      actualBadge.className = `http-status-chip ${actCls}`;
+      actualPre.textContent = actText;
+
+      receivedVal.textContent = serverReceived ? "Yes" : "No";
+      receivedCard.className = `cors-outcome-card ${serverReceived ? "is-yes" : "is-no"}`;
+
+      readableVal.textContent = canRead ? "Yes" : "No";
+      readableCard.className = `cors-outcome-card ${canRead ? "is-yes" : "is-no"}`;
+
+      setLive(live, note, tone);
+    }
+
+    [pageSelect, allowSelect, methodSelect, callerSelect].forEach((s) =>
+      s.addEventListener("change", render)
+    );
+    keyCheck.addEventListener("change", render);
+
+    widget.appendChild(
+      makeWidgetHeader(
+        "CORS request simulator",
+        'Server API: http://127.0.0.1:8000 · allow_methods=["GET"], allow_headers=["X-API-Key"]'
+      )
+    );
+    widget.appendChild(
+      el("div", { className: "cors-controls" }, [
+        el("label", { for: pageId, className: "widget-field" }, [
+          el("span", { textContent: "Page origin" }),
+          pageSelect,
+        ]),
+        el("label", { for: allowId, className: "widget-field" }, [
+          el("span", { textContent: "Server allow_origins" }),
+          allowSelect,
+        ]),
+        el("label", { for: methodId, className: "widget-field" }, [
+          el("span", { textContent: "Method" }),
+          methodSelect,
+        ]),
+        el("label", { for: callerId, className: "widget-field" }, [
+          el("span", { textContent: "Caller" }),
+          callerSelect,
+        ]),
+      ])
+    );
+    widget.appendChild(el("div", { className: "cors-check-row" }, [keyLabel]));
+    widget.appendChild(
+      el("div", { className: "http-panels" }, [
+        el("div", { className: "http-panel" }, [
+          el("div", { className: "http-panel-head" }, [
+            el("span", { textContent: "1. Preflight (OPTIONS)" }),
+            preflightBadge,
+          ]),
+          preflightPre,
+        ]),
+        el("div", { className: "http-panel" }, [
+          el("div", { className: "http-panel-head" }, [
+            el("span", { textContent: "2. Actual request" }),
+            actualBadge,
+          ]),
+          actualPre,
+        ]),
+      ])
+    );
+    widget.appendChild(el("div", { className: "cors-outcomes" }, [receivedCard, readableCard]));
+    widget.appendChild(live);
+    render();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 19. Widget: ci (vertical GitHub Actions workflow simulator)
+  // ---------------------------------------------------------------------------
+  function initCi(widget) {
+    const idBase = `ci-w-${Math.random().toString(36).slice(2, 7)}`;
+    const breakId = `${idBase}-break`;
+    const lockId = `${idBase}-lock`;
+    const keyId = `${idBase}-key`;
+
+    const breakToggle = el("input", { type: "checkbox", id: breakId });
+    const lockToggle = el("input", { type: "checkbox", id: lockId });
+    const keyToggle = el("input", { type: "checkbox", id: keyId });
+
+    const runBtn = el("button", { type: "button", className: "ci-run-btn", textContent: "Run workflow" });
+    const resetBtn = el("button", { type: "button", className: "btn-secondary", textContent: "Reset" });
+
+    const STEPS = [
+      { id: "push", label: "on: push", detail: "Start fresh ubuntu-latest runner" },
+      { id: "checkout", label: "actions/checkout@v7", detail: "Fetch repository files" },
+      { id: "setup-uv", label: "astral-sh/setup-uv", detail: "Install Python and uv" },
+      { id: "sync", label: "uv sync --locked", detail: "Install locked dependencies" },
+      { id: "pytest", label: "uv run pytest -q", detail: "Run test suite" },
+    ];
+
+    const stepNodes = STEPS.map((step) => {
+      const badge = el("span", { className: "ci-badge is-ready", textContent: "Ready" });
+      const reason = el("span", { className: "ci-reason", textContent: step.detail });
+      const li = el("li", { className: "ci-step is-ready" }, [
+        el("div", { className: "ci-step-head" }, [
+          el("code", { textContent: step.label }),
+          badge,
+        ]),
+        reason,
+      ]);
+      return { id: step.id, label: step.label, detail: step.detail, li, badge, reason };
+    });
+
+    const listEl = el("ol", { className: "ci-pipeline", "aria-label": "CI workflow steps" }, stepNodes.map((s) => s.li));
+    const live = makeLive("Toggle failure conditions and click Run workflow.");
+
+    function setStepState(node, stateName, text) {
+      node.li.className = `ci-step is-${stateName}`;
+      node.badge.className = `ci-badge is-${stateName}`;
+      const labelMap = {
+        ready: "Ready",
+        passed: "Passed",
+        failed: "Failed",
+        skipped: "Skipped",
+      };
+      node.badge.textContent = labelMap[stateName] || stateName;
+      node.reason.textContent = text;
+    }
+
+    function reset() {
+      stepNodes.forEach((n) => setStepState(n, "ready", n.detail));
+      setLive(live, "Toggle failure conditions and click Run workflow.");
+    }
+
+    function runWorkflow() {
+      const breakTest = breakToggle.checked;
+      const badLock = lockToggle.checked;
+      const missingKey = keyToggle.checked;
+
+      let failedStep = null;
+
+      stepNodes.forEach((node) => {
+        if (failedStep) {
+          setStepState(node, "skipped", `Skipped because ${failedStep} failed.`);
+          return;
+        }
+        if (node.id === "push") {
+          setStepState(node, "passed", "Push event triggered a clean ubuntu-latest machine.");
+        } else if (node.id === "checkout") {
+          setStepState(node, "passed", "Checked out your latest commit.");
+        } else if (node.id === "setup-uv") {
+          setStepState(node, "passed", "Installed uv and Python on the runner.");
+        } else if (node.id === "sync") {
+          if (badLock) {
+            failedStep = node.label;
+            setStepState(node, "failed", "uv.lock is out of sync with pyproject.toml. Run uv lock and commit it.");
+          } else {
+            setStepState(node, "passed", "Installed exact versions from uv.lock.");
+          }
+        } else if (node.id === "pytest") {
+          if (missingKey) {
+            failedStep = node.label;
+            setStepState(
+              node,
+              "failed",
+              "KeyError: 'SHOP_API_KEY' when importing main.py. Add SHOP_API_KEY under env in test.yml."
+            );
+          } else if (breakTest) {
+            failedStep = node.label;
+            setStepState(node, "failed", "1 failed: AssertionError in test_main.py.");
+          } else {
+            setStepState(node, "passed", "All tests passed.");
+          }
+        }
+      });
+
+      if (failedStep) {
+        setLive(live, `Workflow failed at "${failedStep}". Later steps were skipped.`, "bad");
+      } else {
+        setLive(live, "Workflow passed: every step succeeded on a clean machine.", "ok");
+      }
+    }
+
+    runBtn.addEventListener("click", runWorkflow);
+    resetBtn.addEventListener("click", () => {
+      breakToggle.checked = false;
+      lockToggle.checked = false;
+      keyToggle.checked = false;
+      reset();
+    });
+
+    widget.appendChild(makeWidgetHeader("CI pipeline simulator", ".github/workflows/test.yml"));
+    widget.appendChild(
+      el("div", { className: "ci-toggles", role: "group", "aria-label": "Fault toggles" }, [
+        el("label", { for: breakId, className: "cors-check" }, [breakToggle, el("span", { textContent: "Break a test" })]),
+        el("label", { for: lockId, className: "cors-check" }, [lockToggle, el("span", { textContent: "Lock file out of date" })]),
+        el("label", { for: keyId, className: "cors-check" }, [keyToggle, el("span", { textContent: "Forget SHOP_API_KEY" })]),
+      ])
+    );
+    widget.appendChild(el("div", { className: "ci-actions" }, [runBtn, resetBtn]));
+    widget.appendChild(listEl);
+    widget.appendChild(live);
+  }
+
+  // ---------------------------------------------------------------------------
   // Boot everything safely
   // ---------------------------------------------------------------------------
   function initWidgets() {
@@ -2316,6 +2892,9 @@
       encoding: initEncoding,
       joins: initJoins,
       axis: initAxis,
+      validate: initValidate,
+      cors: initCors,
+      ci: initCi,
     };
     document.querySelectorAll(".widget[data-widget]").forEach((node) => {
       const kind = node.getAttribute("data-widget");

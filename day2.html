@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Day 2: Web and data | TDS Bootcamp</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/app.js" defer></script>
+</head>
+<body data-page="day2">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a href="index.html" class="brand">TDS Bootcamp</a>
+  <span class="where">Day 2 of 5</span>
+  <button type="button" class="rail-toggle" aria-expanded="false" aria-controls="rail">Contents</button>
+</header>
+<div class="shell">
+<nav class="rail" id="rail" aria-label="On this page"><ol><li><a href="#start">Before you begin</a></li><li><a href="#s1">2.1 The web</a><ol><li><a href="#s1-url">Read a URL</a></li><li><a href="#s1-http">Request and response</a></li><li><a href="#s1-devtools">DevTools</a></li><li><a href="#s1-python">Requests from code</a></li><li><a href="#s1-tasks">Tasks</a></li></ol></li><li><a href="#s2">2.2 Scraping</a><ol><li><a href="#s2-html">HTML and selectors</a></li><li><a href="#s2-code">Your first scraper</a></li><li><a href="#s2-manners">Scrape politely</a></li><li><a href="#s2-tasks">Tasks</a></li></ol></li><li><a href="#s3">2.3 Data</a><ol><li><a href="#s3-formats">Files and text</a></li><li><a href="#s3-sql">SQL with DuckDB</a></li><li><a href="#s3-joins">Joins</a></li><li><a href="#s3-truth">Honest numbers</a></li><li><a href="#s3-tasks">Tasks</a></li></ol></li><li><a href="#wrap">Wrap up</a></li></ol><div id="progress-slot"></div></nav>
+<main id="main">
+<section class="hero">
+  <h1>Web and data</h1>
+  <p class="lede">By tonight you can see what your browser really sends, collect data from a website with code, and answer questions from a messy file without being fooled by it.</p>
+  <aside class="rule"><h2>The one rule, again</h2><p>Every answer comes with <strong>how you checked it</strong>. Data work fails quietly: the code runs and the number is wrong.</p></aside>
+  <div class="loop" role="list" aria-label="The shape of a data job">
+    <div role="listitem"><b>Look</b><span>What does the source really send?</span></div>
+    <div role="listitem"><b>Fetch</b><span>Get it with code, politely.</span></div>
+    <div role="listitem"><b>Clean</b><span>Fix it, and count what you lose.</span></div>
+    <div role="listitem"><b>Ask</b><span>Query it.</span></div>
+    <div role="listitem"><b>Check</b><span>Prove it a second way.</span></div>
+  </div>
+</section>
+<section class="chapter" id="start">
+<h2>Before you begin</h2>
+<div class="row">
+<div class="body">
+<p>You need yesterday’s setup (<code>uv</code>, <code>git</code> and the <code>~/tds</code> folder). Get today’s lab script and build your data.</p><pre class="cmd"><code>cd ~/tds
+curl -LO https://agrimsri.github.io/tds-bootcamp/day2.py
+uv run day2.py setup you@example.com   # your own email</code></pre><p>Today’s web tasks use a practice website that runs <b>on your own machine</b>. Start it in a second terminal window and leave it running. Stop it with <kbd>Ctrl</kbd> + <kbd>C</kbd>.</p><pre class="cmd"><code>cd ~/tds
+uv run day2.py serve          # then open http://127.0.0.1:8000 in your browser</code></pre><p><a href="day2.py" download>Or download day2.py with the browser</a>.</p>
+</div>
+<aside class="note"><h4>What is 127.0.0.1?</h4><p>It means “this computer”. It is also called <code>localhost</code>. The number after the colon, <code>8000</code>, is the <b>port</b>: which program on the computer you want.</p><p>Nobody else can reach this practice site.</p></aside>
+</div>
+</section>
+<section class="chapter session" id="s1">
+<header><p class="kicker">Session 2.1</p><h2>How the web talks</h2><p class="why-work"><b>At work:</b> most debugging is reading what was actually sent, not what you assume was sent.</p></header>
+<h3 id="s1-url">Read a URL</h3>
+<p>A <b>URL</b> is an address. Each part answers a different question. Point at each one.</p>
+<div class="widget" data-widget="anatomy" data-title="URL anatomy"><code><span data-explain="Scheme: how to talk. https is encrypted, http is not.">https://</span> <span data-explain="Host: which computer. DNS turns this name into an IP address.">api.example.com</span> <span data-explain="Port: which program on that computer. Usually hidden; 443 for https.">:443</span> <span data-explain="Path: which thing you want.">/v1/books</span> <span data-explain="Query string: options, as name=value pairs.">?page=2&amp;sort=price</span> <span data-explain="Fragment: a place inside the page. The browser keeps it and never sends it.">#top</span></code></div>
+<h3 id="s1-http">Request and response</h3>
+<div class="row">
+<div class="body">
+<p>The web is a conversation. Your program (the <b>client</b>) sends a <b>request</b>. A <b>server</b> sends back a <b>response</b>. The rules of the conversation are called <b>HTTP</b>.</p><ol class="flow"><li><b>Method and path</b><span>What you want done, and to what.</span></li><li><b>Request headers</b><span>Extra facts: who you are, what you accept.</span></li><li><b>Status code</b><span>A number saying how it went.</span></li><li><b>Headers and body</b><span>Facts about the answer, then the answer.</span></li></ol><p>Try requests against a pretend server.</p><div class="widget" data-widget="http"></div>
+</div>
+<aside class="note"><h4>Words</h4><dl><dt>Header</dt><dd>A <code>Name: value</code> line sent with a request or response.</dd><dt>Cookie</dt><dd>A small value the server asks your browser to send back every time. It is how a site remembers you.</dd><dt>API</dt><dd>A URL meant for programs. It returns data, usually JSON, not a page.</dd><dt>JSON</dt><dd>Text holding data as <code>{"name": value}</code> and lists <code>[1, 2]</code>.</dd></dl></aside>
+</div>
+<table><caption>Status codes worth memorising</caption><thead><tr><th>Code</th><th>Meaning</th><th>Whose move</th></tr></thead><tbody><tr><td>200</td><td>OK</td><td>Nobody’s. It worked.</td></tr><tr><td>201</td><td>Created</td><td>It worked and made something.</td></tr><tr><td>301 / 302</td><td>Moved</td><td>Follow the new address.</td></tr><tr><td>400</td><td>Bad request</td><td>Yours: the request is malformed.</td></tr><tr><td>401</td><td>Not signed in</td><td>Yours: send valid credentials.</td></tr><tr><td>403</td><td>Not allowed</td><td>You are known or blocked, and may not.</td></tr><tr><td>404</td><td>Not found</td><td>Check the path.</td></tr><tr><td>429</td><td>Too many requests</td><td>Slow down and retry later.</td></tr><tr><td>500</td><td>Server error</td><td>Theirs. Read their logs if they are yours.</td></tr></tbody></table><fieldset class="predict" data-answer="1"><legend>Your script gets <code>429</code> on the 30th request. What is the right response?</legend><label><input type="radio" name="q-status" value="0"> Retry immediately in a loop</label><label><input type="radio" name="q-status" value="1"> Wait, then retry, waiting longer each time</label><label><input type="radio" name="q-status" value="2"> Change the URL</label><p class="why">Hammering makes it worse and can get you blocked. Wait, retry, and double the wait each time. This is called exponential backoff.</p></fieldset><h3 id="s1-devtools">DevTools: watch the conversation</h3>
+<div class="row">
+<div class="body">
+<p>Every browser can show you each request it makes. This is the most useful debugging tool you will meet today.</p><ol class="steps"><li><h4>Open it</h4><p>Press <kbd>F12</kbd> (macOS: <kbd>Cmd</kbd> + <kbd>Option</kbd> + <kbd>I</kbd>).</p></li><li><h4>Open the Network tab and reload</h4><p>Requests appear only while DevTools is open. Each row is one request.</p></li><li><h4>Click a row</h4><p>Read <b>Headers</b> (what was sent and received) and <b>Response</b> (the body).</p></li><li><h4>Look in two more places</h4><p><b>Console</b> shows messages from the page’s JavaScript. Cookies are under <b>Application</b> in Chrome or <b>Storage</b> in Firefox.</p></li><li><h4>Copy a request as a command</h4><p>Right-click the row, then <b>Copy</b>, then <b>Copy as cURL</b>. Paste it in your terminal and the same request runs without the browser.</p></li></ol>
+</div>
+<aside class="note warn"><h4>Secrets hide in copied requests</h4><p>A copied cURL command often contains your login cookie. Anyone with it can act as you. Never paste one from a real account into a chat or an AI.</p></aside>
+</div>
+<h3 id="s1-python">The same requests from code</h3>
+<div class="row">
+<div class="body">
+<p><code>curl</code> sends a request from the terminal. <code>-i</code> also shows the response headers.</p><pre class="cmd"><code>curl -i https://api.github.com/zen
+curl -i -H "Accept: application/json" https://api.github.com/repos/astral-sh/uv</code></pre><p>Python does it with the <code>httpx</code> package. Save this as <code>get.py</code> and run <code>uv run get.py</code>.</p><pre class="cmd" data-label="Python file: get.py"><code># /// script
+# dependencies = ["httpx"]
+# ///
+import httpx
+
+r = httpx.get("https://api.github.com/repos/astral-sh/uv", timeout=10)
+print(r.status_code, r.headers["content-type"])
+r.raise_for_status()                 # stop loudly on 4xx or 5xx
+data = r.json()                      # JSON text -&gt; Python dictionary
+print(data["full_name"], data["stargazers_count"])</code></pre>
+</div>
+<aside class="note work"><h4>Two habits</h4><p>Always set a <b>timeout</b>, or a silent server can hang your script.</p><p>Always check the <b>status</b> before reading the body. An error page parsed as data is a silent bug.</p></aside>
+</div>
+<h3 id="s1-tasks">Tasks</h3>
+<article class="task" data-id="t2-escape" data-level="core">
+<h4>Header escape room</h4>
+<p>Open <a href="http://127.0.0.1:8000/escape">127.0.0.1:8000/escape</a> with DevTools open. Each clue is somewhere you cannot see on the page itself: a response header, a cookie, a console message. Find the final code.</p><pre class="cmd"><code>uv run day2.py check escape CODE</code></pre>
+<details class="hint"><summary>Stuck? Where to start</summary><p>Reload with the Network tab open, click the request named <code>escape</code>, and read every response header.</p></details>
+</article>
+<article class="task" data-id="t2-vault" data-level="core">
+<h4>Steal your own request</h4>
+<p>The page <a href="http://127.0.0.1:8000/vault">/vault</a> shows a code that it fetches in the background. Visiting that second address directly fails. Copy the request as cURL, make it work in the terminal, then rewrite it in Python.</p><pre class="prompt"><code>Here is a curl command from my own practice site. Rewrite it in Python
+with httpx, and tell me which header the server actually requires.</code></pre><pre class="cmd"><code>uv run day2.py check vault CODE</code></pre>
+<details class="hint"><summary>Stuck? Where to start</summary><p>In the Network tab, filter by <b>Fetch/XHR</b>. Remove headers from the cURL command one at a time to find which one matters.</p></details>
+</article>
+<article class="task" data-id="t2-api" data-level="stretch">
+<h4>Find the hidden API</h4>
+<p><a href="http://127.0.0.1:8000/shop">/shop</a> shows only a few products. Its HTML source contains none of them. Find where the data comes from, collect <b>every</b> page, and compute the total stock value (price × stock, summed).</p><pre class="cmd"><code>uv run day2.py check api TOTAL</code></pre>
+<details class="hint"><summary>Stuck? Where to start</summary><p>Watch the Network tab while the page loads and when you press Next. Then loop over the pages in Python. If you get 429, wait and retry.</p></details>
+</article>
+</section>
+<section class="chapter session" id="s2">
+<header><p class="kicker">Session 2.2</p><h2>Getting data off the web</h2><p class="why-work"><b>At work:</b> the data you need rarely arrives as a clean file. Sometimes it only exists as a web page.</p></header>
+<h3 id="s2-html">HTML is a tree, selectors point into it</h3>
+<div class="row">
+<div class="body">
+<p>A page is written in <b>HTML</b>: nested <b>elements</b>, each with a tag name and optional <b>attributes</b>.</p><pre class="cmd" data-label="HTML"><code>&lt;ul id="books"&gt;
+  &lt;li class="book sale"&gt;&lt;a href="/b/1"&gt;Dune&lt;/a&gt; &lt;span class="price"&gt;£9.99&lt;/span&gt;&lt;/li&gt;
+  &lt;li class="book"&gt;&lt;a href="/b/2"&gt;Emma&lt;/a&gt; &lt;span class="price"&gt;£5.50&lt;/span&gt;&lt;/li&gt;
+&lt;/ul&gt;</code></pre><p>A <b>CSS selector</b> describes which elements you want. Type selectors and watch what they match.</p><div class="widget" data-widget="selectors"></div>
+</div>
+<aside class="note"><h4>Selector cheat sheet</h4><dl><dt>li</dt><dd>Every <code>li</code> element.</dd><dt>.book</dt><dd>Anything with class <code>book</code>.</dd><dt>#books</dt><dd>The one element with that id.</dd><dt>ul li a</dt><dd>Links anywhere inside an <code>li</code> inside a <code>ul</code>.</dd><dt>li.book.sale</dt><dd>Has both classes.</dd><dt>li:not(.sale)</dt><dd>Those without the class.</dd><dt>a[href]</dt><dd>Links that have an <code>href</code>.</dd></dl></aside>
+</div>
+<h3 id="s2-code">Your first scraper</h3>
+<div class="row">
+<div class="body">
+<p><b>Scraping</b> means fetching a page and pulling data out of its HTML. <a href="https://books.toscrape.com">books.toscrape.com</a> is a site built for practising it.</p><pre class="cmd" data-label="Python file: scrape.py"><code># /// script
+# dependencies = ["httpx", "selectolax"]
+# ///
+import httpx
+from selectolax.parser import HTMLParser
+
+r = httpx.get("https://books.toscrape.com/", timeout=20)
+r.raise_for_status()
+page = HTMLParser(r.content)                  # pass bytes; the parser reads the encoding
+
+for book in page.css("article.product_pod")[:3]:
+    title = book.css_first("h3 a").attributes["title"]
+    price = book.css_first(".price_color").text()
+    print(title, price)</code></pre><p>Before writing selectors, right-click the thing on the page and choose <b>Inspect</b>. DevTools highlights its element.</p><ol class="flow"><li><b>One page</b><span>Get a single item right.</span></li><li><b>All items</b><span>Loop over the matches.</span></li><li><b>All pages</b><span>Follow the Next link until there is none.</span></li><li><b>Save</b><span>Write CSV, then open it and look.</span></li></ol>
+</div>
+<aside class="note work"><h4>Empty result?</h4><p>Print <code>r.status_code</code> and the first part of <code>r.text</code>. If the data is not in there, the page builds it with JavaScript. Look for an API in the Network tab, or use a <b>headless browser</b> such as Playwright: a real browser your code drives with no window.</p></aside>
+</div>
+<h3 id="s2-manners">Scrape politely and legally</h3>
+<dl class="glossary"><div><dt>robots.txt</dt><dd>A file at <code>/robots.txt</code> saying what automated visitors should leave alone. Read it.</dd></div><div><dt>Rate</dt><dd>Pause between requests. A few per second at most on a site you do not own.</dd></div><div><dt>Terms and privacy</dt><dd>Public does not mean free to reuse. Do not collect personal data.</dd></div><div><dt>Retries</dt><dd>Networks fail. Retry a few times with growing waits, then stop and report.</dd></div><div><dt>Cache</dt><dd>Save pages you fetched. While fixing your parser, read the saved copy.</dd></div></dl><fieldset class="predict" data-answer="2"><legend>Your scraper works on page 1. Before running it on 50,000 pages of a real site, what comes first?</legend><label><input type="radio" name="q-robots" value="0"> Add more threads so it finishes sooner</label><label><input type="radio" name="q-robots" value="1"> Nothing, public pages are free to take</label><label><input type="radio" name="q-robots" value="2"> Check its terms and robots.txt, look for an official API or download, and limit your rate</label><p class="why">An official API or download is usually faster, safer and more stable than scraping.</p></fieldset><h3 id="s2-tasks">Tasks</h3>
+<article class="task" data-id="t2-books" data-level="core">
+<h4>A thousand books</h4>
+<p>Save every book on books.toscrape.com to <code>books.csv</code> with the columns <code>title,price,rating</code>. Price is a plain number. Rating is 1 to 5.</p><pre class="prompt"><code>Extend this scraper to follow the "next" link through all pages of
+books.toscrape.com and write books.csv with title,price,rating.
+The rating is a word in the class of p.star-rating. Add a short delay
+between requests.</code></pre><pre class="cmd"><code>uv run day2.py check books books.csv</code></pre><p>Then open the file and compare three random rows with the website.</p>
+<details class="hint"><summary>Stuck? Where to start</summary><p>Count the books per page and the number of pages first, so you know how many rows to expect.</p></details>
+</article>
+<article class="task" data-id="t2-sum" data-level="core">
+<h4>Pick exactly the right numbers</h4>
+<p>On <a href="http://127.0.0.1:8000/ledger">/ledger</a>, add up every amount in the table <code>#ledger</code>, skipping rows marked <code>void</code>. Other tables on the page are decoys.</p><pre class="cmd"><code>uv run day2.py check sum TOTAL</code></pre>
+<details class="hint"><summary>Stuck? Where to start</summary><p>Start with <code>table#ledger tr:not(.void) td.amount</code> and count the matches. Does the count look right? Watch for commas inside numbers.</p></details>
+</article>
+<article class="task" data-id="t2-js" data-level="stretch">
+<h4>The page that is empty to Python</h4>
+<p><a href="http://127.0.0.1:8000/sensors">/sensors</a> shows readings in the browser, but your Python gets none of them, and there is no API to call. Get the sum of the readings with code.</p><pre class="cmd"><code>uv run day2.py check js TOTAL</code></pre>
+<details class="hint"><summary>Stuck? Where to start</summary><p>View the page source. Either reproduce what its script does, or let Playwright run it: ask an AI how to use Playwright with uv.</p></details>
+</article>
+</section>
+<section class="chapter session" id="s3">
+<header><p class="kicker">Session 2.3</p><h2>Cleaning, querying, showing</h2><p class="why-work"><b>At work:</b> wrong data produces confident wrong answers, and nobody notices until a decision has been made.</p></header>
+<h3 id="s3-formats">Files and text</h3>
+<table><caption>Formats you will be handed</caption><thead><tr><th>Format</th><th>Looks like</th><th>Watch for</th></tr></thead><tbody><tr><td>CSV</td><td>Rows of text split by commas</td><td>Commas inside values, mixed date and number formats</td></tr><tr><td>JSON</td><td>Nested names and values</td><td>One stray comma breaks the whole file</td></tr><tr><td>JSONL</td><td>One JSON object per line</td><td>Good: one bad line loses one record</td></tr><tr><td>Parquet</td><td>Binary, organised by column</td><td>Fast and typed, but you cannot read it in an editor</td></tr></tbody></table><div class="row">
+<div class="body">
+<p>A file holds <b>bytes</b>, not letters. An <b>encoding</b> is the rule for turning one into the other. Read bytes with the wrong rule and names turn to rubbish. That rubbish has a name: <b>mojibake</b>.</p><div class="widget" data-widget="encoding"></div>
+</div>
+<aside class="note warn"><h4>Always say the encoding</h4><p><code>open(path, encoding="utf-8")</code>. Without it, Python on Windows may guess differently from Linux.</p></aside>
+</div>
+<h3 id="s3-sql">SQL with DuckDB</h3>
+<div class="row">
+<div class="body">
+<p><b>SQL</b> is a language for asking questions of tables. <b>DuckDB</b> runs SQL straight on a CSV file, with no database to set up.</p><pre class="cmd" data-label="Python file: ask.py"><code># /// script
+# dependencies = ["duckdb"]
+# ///
+import duckdb
+
+duckdb.sql("""
+    SELECT trim(lower(region)) AS region,     -- choose columns, tidying them
+           count(*)            AS orders      -- count rows in each group
+    FROM 'lab2/sales.csv'                     -- the table is just the file
+    WHERE quantity IS NOT NULL                -- keep some rows
+    GROUP BY 1                                -- one result row per region
+    ORDER BY orders DESC                      -- biggest first
+    LIMIT 5
+""").show()</code></pre><dl class="glossary"><div><dt>WHERE</dt><dd>Filters rows before grouping.</dd></div><div><dt>HAVING</dt><dd>Filters groups after grouping.</dd></div><div><dt>count(*) vs count(x)</dt><dd>All rows, against rows where <code>x</code> is not empty.</dd></div><div><dt>NULL</dt><dd>“Unknown”. Test with <code>IS NULL</code>, never <code>= NULL</code>.</dd></div><div><dt>TRY_CAST</dt><dd>Converts text to a number or date, giving NULL where it cannot.</dd></div><div><dt>OVER (...)</dt><dd>A window: rank or running total without collapsing rows.</dd></div></dl>
+</div>
+<aside class="note"><h4>Look before you query</h4><p><code>DESCRIBE SELECT * FROM 'file.csv'</code> shows each column’s type. A number column read as text means something in it is dirty. Find it.</p></aside>
+</div>
+<h3 id="s3-joins">Joins: putting two tables together</h3>
+<p>A <b>join</b> matches rows from two tables on a shared value. The kind of join decides what happens to rows with no match. Losing them silently is the classic mistake.</p>
+<div class="widget" data-widget="joins"></div>
+<fieldset class="predict" data-answer="0"><legend>You have 100 orders. After joining to the customers table you have 112 rows. What happened?</legend><label><input type="radio" name="q-join" value="0"> Some customers appear more than once in the customers table</label><label><input type="radio" name="q-join" value="1"> The join lost 12 orders</label><label><input type="radio" name="q-join" value="2"> DuckDB rounded the count</label><p class="why">A duplicate key on one side multiplies rows, and every total is now inflated. Count rows before and after each join.</p></fieldset><h3 id="s3-truth">Honest numbers and honest charts</h3>
+<div class="row">
+<div class="body">
+<p>The <b>mean</b> is the total divided by the count. The <b>median</b> is the middle value. One huge value drags the mean and barely moves the median. <b>Variance</b> and <b>standard deviation</b> say how spread out values are.</p><p>A chart can mislead with true numbers. Move the slider and watch a small difference become a dramatic one.</p><div class="widget" data-widget="axis"></div>
+</div>
+<aside class="note work"><h4>Chart checklist</h4><ul><li>Bars start at zero.</li><li>Axes have names and units.</li><li>Colour is not the only way to tell things apart.</li><li>One chart, one point.</li></ul></aside>
+</div>
+<h3 id="s3-tasks">Tasks</h3>
+<article class="task" data-id="t2-broken" data-level="core">
+<h4>Rescue the records</h4>
+<p><code>lab2/records.jsonl</code> is damaged: broken lines and mangled names. Repair what can honestly be repaired and write <code>clean.json</code>, a list of objects with <code>id, name, city, amount</code>. Then report how many lines were lost. <code>lab2/README.txt</code> has the exact rules.</p><pre class="cmd"><code>uv run day2.py check clean clean.json LOST_COUNT</code></pre>
+<details class="hint"><summary>Stuck? Where to start</summary><p>Parse line by line inside <code>try</code>, and print every line that fails. Read the failures before writing any repair code.</p></details>
+</article>
+<article class="task" data-id="t2-sales" data-level="core">
+<h4>Five questions, one messy file</h4>
+<p>Answer the five questions in <code>lab2/README.txt</code> about <code>lab2/sales.csv</code> using DuckDB. It has duplicates, mixed date formats, prices written as text and inconsistent spelling. Cross-check one answer by a second method, such as plain Python.</p><pre class="prompt"><code>Here are the first 20 lines of my CSV. List every kind of dirtiness you
+can see, then write DuckDB SQL to clean it. Do not drop any row without
+telling me the rule and how many rows it removes.</code></pre><pre class="cmd"><code>uv run day2.py check sales ROWS REVENUE TOP_REGION TOP_MONTH CUSTOMERS</code></pre>
+<details class="hint"><summary>Stuck? Where to start</summary><p>Run <code>DESCRIBE</code> first. Then <code>SELECT DISTINCT region</code>, and look at a few raw dates and prices.</p></details>
+</article>
+<article class="task" data-id="t2-chart" data-level="stretch">
+<h4>Catch the cheating chart</h4>
+<p>From your cleaned sales, plot revenue per region twice: once built to exaggerate the gap, once honestly. Show both to a classmate and ask what each one says.</p><pre class="prompt"><code>Plot this revenue-by-region table with matplotlib twice: one version
+that exaggerates differences and one honest version. Explain each trick.</code></pre>
+
+</article>
+<article class="task" data-id="t2-image" data-level="stretch">
+<h4>Unscramble the picture</h4>
+<p><code>lab2/puzzle.png</code> was cut into tiles and shuffled. <code>lab2/puzzle.json</code> says where each tile came from. Rebuild the image with code and read the word.</p><pre class="cmd"><code>uv run day2.py check image WORD</code></pre>
+<details class="hint"><summary>Stuck? Where to start</summary><p>Use the Pillow package. <code>image.crop(box)</code> cuts a tile and <code>canvas.paste(tile, position)</code> places it. Check which direction the mapping goes.</p></details>
+</article>
+</section>
+<section class="chapter wrap" id="wrap">
+  <h2>Wrap up</h2>
+  <h3>Error Museum</h3>
+  <p>Post today’s best quiet failure on the forum: the code ran, the number was wrong. How did you find out?</p>
+  <h3>Predict yourself</h3>
+  <label for="prophecy">How many of the 6 core tasks can you redo tomorrow without any AI?</label>
+  <input id="prophecy" type="number" min="0" max="6" data-save>
+  <h3>Take your log with you</h3>
+  <p>Your ticks and notes stay in this browser only. Export them to keep them.</p>
+  <button type="button" id="export">Download my Day 2 log</button>
+  <p class="next">Day 3: build your own API and put it online.</p>
+</section>
+</main>
+</div>
+</body>
+</html>

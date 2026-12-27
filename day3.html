@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Day 3: Build and ship | TDS Bootcamp</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/app.js" defer></script>
+</head>
+<body data-page="day3">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a href="index.html" class="brand">TDS Bootcamp</a>
+  <span class="where">Day 3 of 5</span>
+  <button type="button" class="rail-toggle" aria-expanded="false" aria-controls="rail">Contents</button>
+</header>
+<div class="shell">
+<nav class="rail" id="rail" aria-label="On this page"><ol><li><a href="#start">Before you begin</a></li><li><a href="#s1">3.1 APIs</a><ol><li><a href="#s1-what">What an API is</a></li><li><a href="#s1-first">Your first API</a></li><li><a href="#s1-input">Input and errors</a></li><li><a href="#s1-tests">Tests</a></li><li><a href="#s1-cors">CORS</a></li><li><a href="#s1-tasks">Tasks</a></li></ol></li><li><a href="#s2">3.2 Secrets and deploy</a><ol><li><a href="#s2-secrets">Secrets</a></li><li><a href="#s2-auth">Who may call</a></li><li><a href="#s2-deploy">Put it online</a></li><li><a href="#s2-docker">Containers</a></li><li><a href="#s2-tasks">Tasks</a></li></ol></li><li><a href="#s3">3.3 CI and logs</a><ol><li><a href="#s3-ci">Tests on every push</a></li><li><a href="#s3-cron">Jobs on a timer</a></li><li><a href="#s3-logs">Logs</a></li><li><a href="#s3-tasks">Tasks</a></li></ol></li><li><a href="#wrap">Wrap up</a></li></ol><div id="progress-slot"></div></nav>
+<main id="main">
+<section class="hero">
+  <h1>Build and ship</h1>
+  <p class="lede">You will write a small web service, protect it, put it on the internet, and arrange for a machine to test it every time you change it.</p>
+  <aside class="rule"><h2>The one rule, again</h2><p>Every answer comes with <strong>how you checked it</strong>. For a service that means calling it, including in the ways it should refuse.</p></aside>
+  <div class="loop" role="list" aria-label="From code to running service">
+    <div role="listitem"><b>Write</b><span>A function behind a URL.</span></div>
+    <div role="listitem"><b>Test</b><span>Good input and bad.</span></div>
+    <div role="listitem"><b>Protect</b><span>Keys stay out of the code.</span></div>
+    <div role="listitem"><b>Ship</b><span>Someone else can call it.</span></div>
+    <div role="listitem"><b>Watch</b><span>Read what it did.</span></div>
+  </div>
+</section>
+<section class="chapter" id="start">
+<h2>Before you begin</h2>
+<div class="row">
+<div class="body">
+<p>All three sessions build one program: an API for a small shop’s orders. You need the <code>~/tds</code> folder from Day 1 and a GitHub account signed in with <code>gh</code>.</p><pre class="cmd"><code>cd ~/tds
+curl -LO https://agrimsri.github.io/tds-bootcamp/day3.py
+uv run day3.py setup you@example.com   # your own email
+cat lab3/SPEC.md                       # what your API must do</code></pre><p>Make the project that you will work in all day.</p><pre class="cmd"><code>mkdir shop &amp;&amp; cd shop
+uv init --bare                      # creates pyproject.toml
+uv add "fastapi[standard]"          # the web framework and its server
+uv add --dev pytest                 # a test tool, only needed by developers
+cp ../lab3/orders.csv .
+git init
+printf '.env\n.venv/\n__pycache__/\n' &gt; .gitignore</code></pre><p><a href="day3.py" download>Or download day3.py with the browser</a>.</p>
+</div>
+<aside class="note"><h4>Where to type</h4><p><code>day3.py</code> commands run in <code>~/tds</code>. Your own code and <code>git</code> commands run in <code>~/tds/shop</code>. You will want three terminal windows: one for the server, one for code, one for checks.</p></aside>
+</div>
+</section>
+<section class="chapter session" id="s1">
+<header><p class="kicker">Session 3.1</p><h2>Write an API and test it</h2><p class="why-work"><b>At work:</b> models, dashboards and mobile apps rarely read your files. They call your API.</p></header>
+<h3 id="s1-what">What an API is</h3>
+<div class="row">
+<div class="body">
+<p>Yesterday you called other people’s APIs. Today you are on the other side: your program waits, a request arrives, a function runs, and what it returns goes back as JSON.</p><ol class="flow"><li><b>Request</b><span>GET /price?item=tea</span></li><li><b>Route</b><span>The method and path pick one function.</span></li><li><b>Function</b><span>Ordinary Python does the work.</span></li><li><b>Response</b><span>The return value becomes JSON, with a status code.</span></li></ol>
+</div>
+<aside class="note"><h4>Words</h4><dl><dt>Endpoint or route</dt><dd>One method and path that your service answers, such as <code>GET /health</code>.</dd><dt>Path parameter</dt><dd>Part of the path: <code>/orders/17</code>.</dd><dt>Query parameter</dt><dd>After the <code>?</code>: <code>/stats?city=Pune</code>.</dd><dt>Framework</dt><dd>Code that handles the web parts so you write only the functions.</dd></dl></aside>
+</div>
+<h3 id="s1-first">Your first API</h3>
+<div class="row">
+<div class="body">
+<p>Save this as <code>main.py</code> inside <code>shop</code>.</p><pre class="cmd" data-label="Python file: main.py"><code>from fastapi import FastAPI
+
+app = FastAPI()
+PRICES = {"tea": 20, "coffee": 35}
+
+@app.get("/health")                 # GET /health runs the function below
+def health():
+    return {"status": "ok"}
+
+@app.get("/price")
+def price(item: str, quantity: int = 1):     # these become query parameters
+    return {"item": item, "total": PRICES[item] * quantity}</code></pre><pre class="cmd"><code>uv run fastapi dev main.py          # restarts itself when you save</code></pre><p>In another window, call it.</p><pre class="cmd"><code>curl -i "http://127.0.0.1:8000/health"
+curl "http://127.0.0.1:8000/price?item=tea&amp;quantity=3"</code></pre><pre class="out"><code>{"item":"tea","total":60}</code></pre><p>Now open <a href="http://127.0.0.1:8000/docs">127.0.0.1:8000/docs</a>. FastAPI wrote that page from your function names and type hints, and you can call every endpoint from it.</p>
+</div>
+<aside class="note"><h4>The line with @</h4><p><code>@app.get("/health")</code> is a <b>decorator</b>. It registers the function under it, so the framework knows which function answers which request. You never call <code>health()</code> yourself.</p></aside>
+</div>
+<h3 id="s1-input">Input and errors</h3>
+<div class="row">
+<div class="body">
+<p>Callers send wrong things. The type hint <code>quantity: int</code> is enforced: text that is not a number is rejected with <code>422</code> before your function runs. Try values here.</p><div class="widget" data-widget="validate"></div><p>Some errors only your code can see. <code>cake</code> is valid text, but the shop does not sell it. Without a check, Python raises <code>KeyError</code> and the caller gets <code>500</code>, which says the server is broken. Say what really happened.</p><pre class="cmd" data-label="Replace the /price function"><code>from fastapi import FastAPI, HTTPException, Query
+
+@app.get("/price")
+def price(item: str, quantity: int = Query(1, ge=1, le=100)):   # 1 to 100
+    if item not in PRICES:
+        raise HTTPException(status_code=404, detail="unknown item")
+    return {"item": item, "total": PRICES[item] * quantity}</code></pre><p>To work from a file, read it once when the program starts.</p><pre class="cmd" data-label="Add to main.py"><code>import csv
+from pathlib import Path
+
+with Path(__file__).with_name("orders.csv").open(encoding="utf-8") as f:
+    ORDERS = list(csv.DictReader(f))    # a list of dictionaries; every value is text
+
+@app.get("/orders/{order_id}")          # {order_id} is a path parameter
+def one_order(order_id: int):
+    for order in ORDERS:
+        if int(order["order_id"]) == order_id:
+            return order
+    raise HTTPException(status_code=404, detail="no such order")</code></pre>
+</div>
+<aside class="note"><h4>Which status?</h4><dl><dt>404</dt><dd>The thing asked for does not exist.</dd><dt>422</dt><dd>The request has the wrong shape. FastAPI sends this for you.</dd><dt>500</dt><dd>Your code crashed. A caller should never be able to cause this.</dd></dl></aside>
+</div>
+<fieldset class="predict" data-answer="1"><legend>A caller asks <code>/stats?city=Atlantis</code> and there are no orders from there. Your code divides revenue by the number of orders and crashes. What should it have done?</legend><label><input type="radio" name="q-500" value="0"> Returned 500 with the Python error text</label><label><input type="radio" name="q-500" value="1"> Checked for no orders first and returned 404 with a short message</label><label><input type="radio" name="q-500" value="2"> Returned 200 with revenue <code>null</code> and no explanation</label><p class="why">Decide what “nothing found” means and say so. Sending Python errors to callers also tells strangers how your program is built.</p></fieldset><h3 id="s1-tests">Tests you can run again</h3>
+<div class="row">
+<div class="body">
+<p>Calling by hand proves it works once. A <b>test</b> is code that calls your code and <code>assert</code>s what should be true, so you can prove it again in two seconds. <code>TestClient</code> calls your app without starting a server.</p><pre class="cmd" data-label="Python file: test_main.py"><code>from fastapi.testclient import TestClient
+from main import app
+
+client = TestClient(app)
+
+def test_price():
+    r = client.get("/price", params={"item": "tea", "quantity": 3})
+    assert r.status_code == 200
+    assert r.json() == {"item": "tea", "total": 60}
+
+def test_unknown_item():                     # the refusal is part of the behaviour
+    r = client.get("/price", params={"item": "cake"})
+    assert r.status_code == 404</code></pre><pre class="cmd"><code>uv run pytest -q</code></pre><pre class="out"><code>..                                                                       [100%]
+2 passed</code></pre>
+</div>
+<aside class="note warn"><h4>Check the test</h4><p>Break <code>price</code> on purpose and run the tests. If they still pass, they are not testing anything. Then undo the change.</p></aside>
+</div>
+<h3 id="s1-cors">CORS: why the browser refuses</h3>
+<div class="row">
+<div class="body">
+<p>A web page may call its own server freely. When a page calls a <b>different origin</b>, the browser lets the page read the answer only if that server says this origin is allowed. This rule is <b>CORS</b>. An <b>origin</b> is scheme, host and port: <code>http://127.0.0.1:5500</code> and <code>http://127.0.0.1:8000</code> are different.</p><div class="widget" data-widget="cors"></div><p>You allow origins by name.</p><pre class="cmd" data-label="Add to main.py"><code>from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://127.0.0.1:5500"],   # who may read the answers
+    allow_methods=["GET"],
+    allow_headers=["X-API-Key"],               # needed in session 3.2
+)</code></pre>
+</div>
+<aside class="note warn"><h4>CORS is not a lock</h4><p>Only browsers obey it. <code>curl</code> and Python ignore it completely. It protects a browser user from a hostile web page. To control who may call your API you need authentication.</p></aside>
+</div>
+<h3 id="s1-tasks">Tasks</h3>
+<article class="task" data-id="t3-api" data-level="core">
+<h4>Meet the specification</h4>
+<p>Make your API do what <code>lab3/SPEC.md</code> asks: <code>/health</code>, <code>/stats</code> and <code>/orders/{id}</code>. The checker also sends requests you were not shown, including bad ones. Write your own tests first.</p><pre class="prompt"><code>Here is my specification and my main.py. Do not write the endpoint yet. List the inputs that could break it, and the status code each one should get.</code></pre><pre class="cmd"><code>uv run day3.py check api http://127.0.0.1:8000</code></pre>
+<details class="hint"><summary>Stuck? Where to start</summary><p>Every value read from a CSV is text. Convert before adding. Decide what “city” matching does with capital letters by reading the spec.</p></details>
+</article>
+<article class="task" data-id="t3-cors" data-level="core">
+<h4>Fail first, then fix</h4>
+<p>Start the practice page with <code>uv run day3.py page</code> and open <a href="http://127.0.0.1:5500">127.0.0.1:5500</a>. Before you add CORS, press the button and read the error in the Console. Then allow that origin, and only that one.</p><pre class="cmd"><code>uv run day3.py check cors http://127.0.0.1:8000</code></pre>
+<details class="hint"><summary>Stuck? Where to start</summary><p>Open DevTools before pressing the button. The request still reaches your server: look at the server window and see its status.</p></details>
+</article>
+</section>
+<section class="chapter session" id="s2">
+<header><p class="kicker">Session 3.2</p><h2>Secrets, access and deployment</h2><p class="why-work"><b>At work:</b> a key pushed to a public repository is found by bots within minutes, and the bill is yours.</p></header>
+<h3 id="s2-secrets">Secrets stay out of the code</h3>
+<div class="row">
+<div class="body">
+<p>A <b>secret</b> is any value that grants access: an API key, a password, a token. Code gets copied, shared and pushed, so secrets live outside it, in <b>environment variables</b>: named values the program receives when it starts.</p><pre class="cmd"><code># in ~/tds/shop: make a random key and keep it in .env
+python3 -c "import secrets; print('SHOP_API_KEY=' + secrets.token_urlsafe(24))" &gt; .env
+git status                          # .env must NOT be listed
+uv run --env-file .env fastapi dev main.py
+uv run --env-file .env pytest -q    # tests now need the variable too</code></pre><pre class="cmd" data-label="Add to main.py"><code>import os
+
+API_KEY = os.environ["SHOP_API_KEY"]    # fails loudly at start-up if it is missing</code></pre>
+</div>
+<aside class="note warn"><h4>If a key does leak</h4><p>Make a new one and disable the old one. Deleting the line or the commit is not enough: history and other people’s copies keep it. You did this in Day 1’s <em>deleted secret</em> task.</p></aside>
+</div>
+<h3 id="s2-auth">Who may call</h3>
+<div class="row">
+<div class="body">
+<p><b>Authentication</b> asks who you are. <b>Authorisation</b> asks what you may do. The simplest authentication is a key that the caller sends in a header.</p><pre class="cmd" data-label="Add to main.py"><code>import secrets
+from fastapi import Header
+
+@app.get("/admin/summary")
+def summary(x_api_key: str = Header(default="")):     # reads the X-API-Key header
+    if not secrets.compare_digest(x_api_key.encode(), API_KEY.encode()):
+        raise HTTPException(status_code=401, detail="missing or wrong API key")
+    return {"orders": len(ORDERS)}</code></pre><pre class="cmd"><code>set -a; . ./.env; set +a                 # load .env into this terminal
+curl -i http://127.0.0.1:8000/admin/summary                          # 401
+curl -i -H "X-API-Key: $SHOP_API_KEY" http://127.0.0.1:8000/admin/summary   # 200</code></pre><dl class="glossary"><div><dt>Header, not URL</dt><dd>URLs are written into logs and browser history.</dd></div><div><dt>compare_digest</dt><dd>Compares in constant time, so response timing does not reveal the key.</dd></div><div><dt>Never in web pages</dt><dd>Anything a browser downloads, its user can read. A key in JavaScript is public.</dd></div><div><dt>401 and 403</dt><dd>401: I do not know who you are. 403: I know, and no.</dd></div></dl>
+</div>
+<aside class="note work"><h4>Tokens</h4><p>Real systems often use signed, expiring <b>tokens</b> (such as JWTs) or sign-in through another provider (OAuth). The idea is the same: the request carries proof, and the server checks it on every call.</p></aside>
+</div>
+<fieldset class="predict" data-answer="2"><legend>Your public web page needs data from an API that requires your secret key. Where does the key go?</legend><label><input type="radio" name="q-key" value="0"> In the page’s JavaScript, minified so it is hard to read</label><label><input type="radio" name="q-key" value="1"> In a hidden HTML field</label><label><input type="radio" name="q-key" value="2"> On a server you control: the page calls your server, and your server calls the API</label><p class="why">Minifying and hiding change nothing: the Network tab shows the key. Only code that runs on your server can keep a secret.</p></fieldset><h3 id="s2-deploy">Put it online</h3>
+<div class="row">
+<div class="body">
+<p><b>Deploying</b> means running your program where others can reach it. Two different things are being hosted here.</p><table><caption>Static files and running programs</caption><thead><tr><th></th><th>Static site</th><th>Service</th></tr></thead><tbody><tr><td>What it is</td><td>Files sent as they are</td><td>A program that runs for each request</td></tr><tr><td>Example</td><td>HTML, CSS, JavaScript</td><td>Your FastAPI app</td></tr><tr><td>Free option</td><td>GitHub Pages</td><td>Your own machine plus a tunnel, or a hosting provider</td></tr><tr><td>Can hold a secret</td><td>No</td><td>Yes</td></tr></tbody></table><p>A <b>tunnel</b> gives a program on your laptop a public <code>https</code> address. Cloudflare’s quick tunnel needs no account.</p><pre class="cmd"><code># Ubuntu / WSL
+curl -LO https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
+sudo dpkg -i cloudflared-linux-amd64.deb
+# macOS
+brew install cloudflared</code></pre><pre class="cmd"><code>cloudflared tunnel --url http://127.0.0.1:8000     # prints https://something.trycloudflare.com</code></pre><p>Call that address from your phone on mobile data. The request travels across the internet to your laptop.</p>
+</div>
+<aside class="note warn"><h4>This is really public</h4><p>While the tunnel runs, anyone with the address can reach your API. Serve only this practice project, make sure admin endpoints need the key, and press <kbd>Ctrl</kbd> + <kbd>C</kbd> when you finish.</p><p>Quick tunnels are for testing. The address changes each time and nothing is guaranteed.</p></aside>
+</div>
+<h3 id="s2-docker">Containers</h3>
+<p><code>uv</code> pins Python and packages. A <b>container</b> also pins the operating system around them, so a server runs exactly what you ran. A <b>Dockerfile</b> is the recipe. Point at each line.</p><div class="widget" data-widget="anatomy" data-title="A Dockerfile, line by line"><code class="lines"><span data-explain="Start from an image that already has Linux, Python 3.12 and uv.">FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim</span> <span data-explain="The folder inside the container where the next lines run.">WORKDIR /app</span> <span data-explain="Copy the dependency list first, so this layer is reused until dependencies change.">COPY pyproject.toml uv.lock ./</span> <span data-explain="Install exactly the locked versions, without developer tools.">RUN uv sync --frozen --no-dev --no-install-project</span> <span data-explain="Now copy your code and data. Never copy .env.">COPY main.py orders.csv ./</span> <span data-explain="Run as an ordinary user, not the administrator.">USER 1000</span> <span data-explain="What to run when the container starts. 0.0.0.0 means accept connections from outside the container.">CMD [".venv/bin/fastapi", "run", "main.py", "--host", "0.0.0.0", "--port", "8000"]</span> </code></div><pre class="cmd"><code>docker build -t shop .
+docker run --rm -p 127.0.0.1:8001:8000 --env-file .env shop    # your port 8001 -&gt; its 8000</code></pre><p>Docker is used for the stretch task only. Installing it on Windows or macOS means Docker Desktop, which takes a while.</p>
+<h3 id="s2-tasks">Tasks</h3>
+<article class="task" data-id="t3-auth" data-level="core">
+<h4>Lock the admin door</h4>
+<p>Add <code>GET /admin/summary</code> as the spec describes. It must refuse no key and a wrong key. Your key must be in <code>.env</code> only: not in the code, and not anywhere in Git history.</p><pre class="cmd"><code># from ~/tds
+uv run --env-file shop/.env day3.py check auth http://127.0.0.1:8000
+uv run day3.py check repo shop      # after you have committed</code></pre>
+<details class="hint"><summary>Stuck? Where to start</summary><p>Commit before the repo check. If the key ever reached a commit, make a new key; then the old one no longer matters.</p></details>
+</article>
+<article class="task" data-id="t3-deploy" data-level="core">
+<h4>Let a stranger call it</h4>
+<p>Publish the API through a tunnel. Then make a one-page <code>index.html</code> that shows your <code>/stats</code>, host it on GitHub Pages, and allow its origin in CORS. Open it on your phone.</p><pre class="prompt"><code>Write a single index.html with no libraries that fetches /stats from an API base URL typed into a text box, shows the result, and shows a clear message if the request fails. Do not put any key in it.</code></pre><pre class="cmd"><code>uv run --env-file shop/.env day3.py check deploy https://YOUR-TUNNEL.trycloudflare.com</code></pre>
+<details class="hint"><summary>Stuck? Where to start</summary><p>The origin of a Pages site is only https://USERNAME.github.io, with no folder name. To publish, push the page to a repo and turn on Pages under Settings.</p></details>
+</article>
+<article class="task" data-id="t3-docker" data-level="stretch">
+<h4>Same program, sealed box</h4>
+<p>Build the image, run it on port 8001, and pass the same API check against it. Then confirm that <code>.env</code> is not inside the image.</p><pre class="cmd"><code>uv run day3.py check api http://127.0.0.1:8001
+docker run --rm shop ls -a          # is .env there?</code></pre>
+<details class="hint"><summary>Stuck? Where to start</summary><p>COPY only the files you name. A .dockerignore file with .env in it is a second safety net.</p></details>
+</article>
+<article class="task" data-id="t3-contract" data-level="stretch">
+<h4>Build against a classmate</h4>
+<p>Write down your API’s endpoints, inputs, outputs and errors in half a page. A classmate writes a script using only that page and your tunnel address, without asking you anything. Every question they need to ask is a gap in your document.</p>
+
+</article>
+<article class="task" data-id="t3-limit" data-level="stretch">
+<h4>Say no politely</h4>
+<p>Make <code>/stats</code> answer <code>429</code> with a <code>Retry-After</code> header when one caller sends more than 10 requests in 10 seconds.</p><pre class="cmd"><code>uv run day3.py check limit http://127.0.0.1:8000</code></pre>
+<details class="hint"><summary>Stuck? Where to start</summary><p>Keep a list of recent request times for each caller, and drop times older than the window. request.client.host identifies the caller locally.</p></details>
+</article>
+</section>
+<section class="chapter session" id="s3">
+<header><p class="kicker">Session 3.3</p><h2>Tests on every push, and logs</h2><p class="why-work"><b>At work:</b> the machine that tests your change does not forget, and does not have your laptop’s settings.</p></header>
+<h3 id="s3-ci">Tests on every push</h3>
+<div class="row">
+<div class="body">
+<p><b>Continuous integration</b> (CI) means a fresh machine runs your tests after every push. <b>GitHub Actions</b> does it, following a file in your repository. YAML uses indentation to show what belongs to what: use spaces, never tabs.</p><pre class="cmd" data-label="File: .github/workflows/test.yml"><code>name: test
+on:
+  push:                        # run after every push
+  workflow_dispatch:           # and when you press "Run workflow"
+permissions:
+  contents: read               # this job may only read the code
+jobs:
+  test:
+    runs-on: ubuntu-latest     # a new, empty Linux machine each time
+    env:
+      SHOP_API_KEY: test-only-value     # not a secret: just lets the app start
+    steps:
+      - uses: actions/checkout@v7                  # fetch your code
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked                      # install the locked versions
+      - run: uv run pytest -q                      # a failure here fails the run</code></pre><pre class="cmd"><code>mkdir -p .github/workflows            # then save the file above in it
+git add -A &amp;&amp; git commit -m "Add tests in CI"
+gh repo create shop --public --source=. --push
+gh run watch                          # follow the run from the terminal</code></pre><div class="widget" data-widget="ci"></div>
+</div>
+<aside class="note work"><h4>Why that long code?</h4><p><code>uses:</code> runs someone else’s code on your repository. A tag such as <code>v7</code> can be moved to different code later. A full commit hash cannot.</p><p>Real secrets go in the repository’s <b>Settings, Secrets and variables, Actions</b>, never in this file.</p><p><b>Push rejected?</b> If GitHub refuses a workflow file, run <code>gh auth refresh -s workflow</code> once, then push again.</p></aside>
+</div>
+<h3 id="s3-cron">Jobs on a timer</h3>
+<div class="row">
+<div class="body">
+<p>The same machinery runs on a schedule, for example to collect data every morning. The five fields of <b>cron</b> are minute, hour, day of month, month and day of week. <code>*</code> means every.</p><div class="widget" data-widget="anatomy" data-title="A cron line"><code class=""><span data-explain="Minute 17.">17</span> <span data-explain="Hour 3, in UTC. That is 08:47 in India.">3</span> <span data-explain="Every day of the month.">*</span> <span data-explain="Every month.">*</span> <span data-explain="Every day of the week.">*</span> </code></div><pre class="cmd" data-label="File: .github/workflows/collect.yml"><code>name: collect
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write              # this one commits its result
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          echo "$(date -u +%FT%TZ) $(curl -sf https://api.github.com/zen)" &gt;&gt; data.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data.txt
+          git commit -m "Collect data"
+          git push</code></pre>
+</div>
+<aside class="note"><h4>Timers are approximate</h4><p>Scheduled runs often start late, sometimes by many minutes. In a public repository with no activity for 60 days, GitHub switches schedules off.</p><p>After the job commits, run <code>git pull</code> before your next push.</p></aside>
+</div>
+<h3 id="s3-logs">Logs: what did it actually do?</h3>
+<div class="row">
+<div class="body">
+<p>You cannot watch a running service with a debugger. A <b>log</b> is the diary it writes. Give each request an id, so all lines about one request can be found together, and a user can quote the id when something fails.</p><pre class="cmd" data-label="Add to main.py"><code>import logging, time, uuid
+from fastapi import Request
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+log = logging.getLogger("shop")
+
+@app.middleware("http")                      # wraps every request
+async def log_requests(request: Request, call_next):
+    rid = uuid.uuid4().hex[:8]
+    start = time.perf_counter()
+    response = await call_next(request)
+    ms = (time.perf_counter() - start) * 1000
+    log.info("id=%s %s %s -&gt; %s %.1fms", rid, request.method,
+             request.url.path, response.status_code, ms)
+    response.headers["X-Request-ID"] = rid
+    return response</code></pre><ol class="flow"><li><b>Find the first failure</b><span>Not the loudest or the latest.</span></li><li><b>Follow its id</b><span>Read every line for that request.</span></li><li><b>Read the error</b><span>The last line of the traceback, then your own file’s line.</span></li><li><b>Count</b><span>How many requests, and what did they have in common?</span></li></ol>
+</div>
+<aside class="note warn"><h4>Never log</h4><p>Keys, passwords, tokens or people’s personal data. Logs are copied to many places and kept a long time. Log the path, not the headers.</p></aside>
+</div>
+<h3 id="s3-tasks">Tasks</h3>
+<article class="task" data-id="t3-ci" data-level="core">
+<h4>Watch it fail, then pass</h4>
+<p>Add the test workflow and push. Then push a change that breaks a test, read the red run’s log, and fix it with another push.</p><pre class="cmd"><code>uv run day3.py check ci shop</code></pre>
+<details class="hint"><summary>Stuck? Where to start</summary><p><code>gh run list</code> shows runs, and <code>gh run view --log-failed</code> prints why one failed.</p></details>
+</article>
+<article class="task" data-id="t3-logs" data-level="core">
+<h4>The 3 a.m. question</h4>
+<p><code>lab3/app.log</code> is the log of a shop service that started failing. Find the id of the first request that failed, the Python exception that caused the failures, and how many requests failed because of it. Other errors in the file are not related.</p><pre class="cmd"><code>uv run day3.py check logs REQUEST_ID ExceptionName COUNT</code></pre>
+<details class="hint"><summary>Stuck? Where to start</summary><p>Start with grep -n ERROR. Group errors by exception name before counting. Read what happened just before the first one.</p></details>
+</article>
+<article class="task" data-id="t3-cron" data-level="stretch">
+<h4>Data while you sleep</h4>
+<p>Add a scheduled workflow that fetches something that changes and appends it to a file in the repository. Start it once by hand with <b>Run workflow</b> or <code>gh workflow run collect</code>, then check the commit it made.</p><pre class="cmd"><code>uv run day3.py check cron shop</code></pre>
+<details class="hint"><summary>Stuck? Where to start</summary><p>The job needs contents: write. Read the run log if the push step fails.</p></details>
+</article>
+</section>
+<section class="chapter wrap" id="wrap">
+  <h2>Wrap up</h2>
+  <h3>Before you close the laptop</h3>
+  <p>Stop the tunnel with <kbd>Ctrl</kbd> + <kbd>C</kbd>. Stop any container. Check that <code>.env</code> is not on GitHub.</p>
+  <h3>Predict yourself</h3>
+  <label for="prophecy">How many of the 6 core tasks can you redo tomorrow without any AI?</label>
+  <input id="prophecy" type="number" min="0" max="6" data-save>
+  <h3>Take your log with you</h3>
+  <p>Your ticks and notes stay in this browser only. Export them to keep them.</p>
+  <button type="button" id="export">Download my Day 3 log</button>
+  <p class="next">Day 4: put a language model inside your programs.</p>
+</section>
+</main>
+</div>
+</body>
+</html>

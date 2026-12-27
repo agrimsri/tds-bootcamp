@@ -77,6 +77,7 @@
   }
 
   const state = loadState();
+  const stateListeners = [];
 
   function saveState() {
     try {
@@ -84,6 +85,13 @@
     } catch (_err) {
       // Tolerate unavailable or full localStorage silently.
     }
+    stateListeners.forEach((fn) => {
+      try {
+        fn();
+      } catch (_err) {
+        // Keep other listeners running.
+      }
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -2877,6 +2885,1708 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 20. Widget: sampler (next-token temperature & softmax playground)
+  // ---------------------------------------------------------------------------
+  function initSampler(widget) {
+    const PROMPT = "The capital of France is";
+    const CANDIDATES = [
+      { token: " Paris", display: '" Paris"', score: 4.2 },
+      { token: " located", display: '" located"', score: 2.7 },
+      { token: " known", display: '" known"', score: 2.1 },
+      { token: " a", display: '" a"', score: 1.8 },
+      { token: " Lyon", display: '" Lyon"', score: 0.9 },
+    ];
+    const MAX_HISTORY = 10;
+    const history = [];
+
+    const sliderId = `sampler-w-${Math.random().toString(36).slice(2, 7)}`;
+    const slider = el("input", {
+      type: "range",
+      id: sliderId,
+      className: "axis-slider sampler-slider",
+      min: "0",
+      max: "2",
+      step: "0.1",
+      value: "0.7",
+    });
+    const tempVal = el("span", { className: "axis-val", textContent: "0.7" });
+    const pickBtn = el("button", {
+      type: "button",
+      textContent: "Pick next token",
+    });
+    const clearBtn = el("button", {
+      type: "button",
+      className: "btn-secondary",
+      textContent: "Clear history",
+    });
+
+    const promptPreview = el("div", { className: "sampler-prompt" }, [
+      el("span", { className: "sampler-prompt-label", textContent: "Prompt" }),
+      el("code", { textContent: PROMPT }),
+    ]);
+
+    const rows = CANDIDATES.map((c) => {
+      const fill = el("div", { className: "sampler-bar-fill" });
+      const pct = el("span", { className: "sampler-pct", textContent: "0%" });
+      const row = el("li", { className: "sampler-row" }, [
+        el("div", { className: "sampler-row-head" }, [
+          el("code", { className: "sampler-token", textContent: c.display }),
+          el("span", { className: "sampler-score", textContent: `score ${c.score.toFixed(1)}` }),
+          pct,
+        ]),
+        el("div", { className: "sampler-bar-track", "aria-hidden": "true" }, [fill]),
+      ]);
+      return { token: c.token, display: c.display, score: c.score, row, fill, pct, prob: 0 };
+    });
+
+    const listEl = el("ul", { className: "sampler-list", "aria-label": "Candidate next tokens" }, rows.map((r) => r.row));
+    const historyList = el("ol", { className: "sampler-history", "aria-label": "Picked token history" });
+    const historyEmpty = el("p", {
+      className: "sampler-history-empty",
+      textContent: "No picks yet. Press Pick next token to sample one.",
+    });
+    const live = makeLive("Adjust temperature or pick a next token. Numbers are illustrative.");
+
+    function computeProbs(temp) {
+      if (temp <= 0) {
+        let bestIdx = 0;
+        for (let i = 1; i < CANDIDATES.length; i += 1) {
+          if (CANDIDATES[i].score > CANDIDATES[bestIdx].score) bestIdx = i;
+        }
+        return CANDIDATES.map((_c, i) => (i === bestIdx ? 1 : 0));
+      }
+      const scaled = CANDIDATES.map((c) => c.score / temp);
+      const maxVal = Math.max.apply(null, scaled);
+      const exps = scaled.map((v) => Math.exp(v - maxVal));
+      const total = exps.reduce((a, b) => a + b, 0);
+      return exps.map((e) => e / total);
+    }
+
+    function formatPct(p) {
+      const val = p * 100;
+      if (val === 0) return "0.0%";
+      if (val < 0.1) return "<0.1%";
+      return `${val.toFixed(1)}%`;
+    }
+
+    function render(announce) {
+      const temp = Number(slider.value);
+      tempVal.textContent = temp.toFixed(1);
+      const probs = computeProbs(temp);
+      rows.forEach((r, idx) => {
+        r.prob = probs[idx];
+        r.fill.style.width = `${(r.prob * 100).toFixed(2)}%`;
+        r.pct.textContent = formatPct(r.prob);
+      });
+      if (announce) {
+        const top = rows[0];
+        if (temp === 0) {
+          setLive(live, `Temperature 0.0: 100.0% goes to the highest-score token (${top.display}).`);
+        } else {
+          setLive(
+            live,
+            `Temperature ${temp.toFixed(1)}: ${top.display} has ${formatPct(top.prob)}, spread across all 5 candidates.`
+          );
+        }
+      }
+    }
+
+    function renderHistory() {
+      historyList.textContent = "";
+      historyEmpty.hidden = history.length > 0;
+      historyList.hidden = history.length === 0;
+      clearBtn.disabled = history.length === 0;
+      history.forEach((item) => {
+        historyList.appendChild(
+          el("li", { className: "sampler-history-item" }, [
+            el("code", { textContent: item.display }),
+            el("span", { textContent: `T=${item.temp.toFixed(1)} · ${formatPct(item.prob)}` }),
+          ])
+        );
+      });
+    }
+
+    function pickToken() {
+      const r = Math.random();
+      let acc = 0;
+      let chosenIdx = rows.length - 1;
+      for (let i = 0; i < rows.length; i += 1) {
+        acc += rows[i].prob;
+        if (r <= acc) {
+          chosenIdx = i;
+          break;
+        }
+      }
+      const chosen = rows[chosenIdx];
+      const temp = Number(slider.value);
+      rows.forEach((rowObj, idx) => rowObj.row.classList.toggle("is-picked", idx === chosenIdx));
+      history.unshift({ display: chosen.display, temp, prob: chosen.prob });
+      if (history.length > MAX_HISTORY) history.length = MAX_HISTORY;
+      renderHistory();
+      setLive(
+        live,
+        `Picked ${chosen.display} (probability ${formatPct(chosen.prob)} at T=${temp.toFixed(1)}): "${PROMPT}${chosen.token}".`,
+        "ok"
+      );
+    }
+
+    slider.addEventListener("input", () => render(true));
+    pickBtn.addEventListener("click", pickToken);
+    clearBtn.addEventListener("click", () => {
+      history.length = 0;
+      rows.forEach((r) => r.row.classList.remove("is-picked"));
+      renderHistory();
+      setLive(live, "History cleared.");
+    });
+
+    widget.appendChild(
+      makeWidgetHeader("Next-token sampler", "Illustrative scores (not a live model)")
+    );
+    widget.appendChild(promptPreview);
+    widget.appendChild(
+      el("div", { className: "sampler-controls" }, [
+        el("label", { for: sliderId, className: "axis-slider-label" }, [
+          el("span", { textContent: "Temperature (T): " }),
+          tempVal,
+        ]),
+        slider,
+        el("div", { className: "sampler-buttons" }, [pickBtn, clearBtn]),
+      ])
+    );
+    widget.appendChild(listEl);
+    widget.appendChild(
+      el("div", { className: "sampler-history-wrap" }, [
+        el("div", { className: "sampler-history-title", textContent: "Recent picks (up to 10)" }),
+        historyEmpty,
+        historyList,
+      ])
+    );
+    widget.appendChild(live);
+    render(false);
+    renderHistory();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 21. Widget: context (context window budget simulator)
+  // ---------------------------------------------------------------------------
+  function initContext(widget) {
+    const LIMIT = 4000;
+    const TURN_SIZE = 350;
+    const DOC_SIZE = 1200;
+    const REPLY_SIZE = 600;
+    let nextId = 1;
+    let turnCount = 0;
+    let docCount = 0;
+    let mode = "drop"; // "drop" | "refuse"
+    let items = [];
+
+    function seed() {
+      nextId = 1;
+      turnCount = 1;
+      docCount = 0;
+      items = [
+        { id: nextId++, kind: "system", label: "System prompt", tokens: 300, dropped: false },
+        { id: nextId++, kind: "turn", label: "Chat turn 1", tokens: TURN_SIZE, dropped: false },
+      ];
+    }
+
+    const addTurnBtn = el("button", {
+      type: "button",
+      textContent: `Add chat turn (+${TURN_SIZE})`,
+    });
+    const addDocBtn = el("button", {
+      type: "button",
+      textContent: `Paste document (+${DOC_SIZE})`,
+    });
+    const reserveBtn = el("button", {
+      type: "button",
+      className: "btn-secondary",
+      textContent: `Reserve reply (+${REPLY_SIZE})`,
+    });
+    const resetBtn = el("button", {
+      type: "button",
+      className: "btn-secondary",
+      textContent: "Reset",
+    });
+
+    const dropModeBtn = el("button", {
+      type: "button",
+      className: "btn-secondary sel-chip",
+      textContent: "Drop oldest turns",
+      "aria-pressed": "true",
+    });
+    const refuseModeBtn = el("button", {
+      type: "button",
+      className: "btn-secondary sel-chip",
+      textContent: "Refuse request",
+      "aria-pressed": "false",
+    });
+
+    const meterWrap = el("div", { className: "ctx-meter-wrap" });
+    const meterSummary = el("div", { className: "ctx-summary" });
+    const meterBar = el("div", {
+      className: "ctx-bar",
+      role: "img",
+      "aria-label": "Context window usage bar",
+    });
+    const activeList = el("ul", { className: "ctx-list", "aria-label": "Items inside the request" });
+    const droppedWrap = el("div", { className: "ctx-dropped-wrap" });
+    const droppedList = el("ul", { className: "ctx-list ctx-list--dropped", "aria-label": "Dropped items" });
+    const live = makeLive("");
+
+    function totalTokens(list) {
+      return list.reduce((sum, item) => sum + item.tokens, 0);
+    }
+
+    function reconcile(lastAction) {
+      let refused = false;
+      const newlyDropped = [];
+
+      if (mode === "drop") {
+        // Restore items first only if explicitly switching? Keep previously dropped items dropped.
+        const active = () => items.filter((it) => !it.dropped);
+        while (totalTokens(active()) > LIMIT) {
+          const oldestTurn = items.find((it) => !it.dropped && it.kind === "turn");
+          if (!oldestTurn) {
+            refused = true;
+            break;
+          }
+          oldestTurn.dropped = true;
+          newlyDropped.push(oldestTurn.label);
+        }
+      } else {
+        const active = items.filter((it) => !it.dropped);
+        if (totalTokens(active) > LIMIT) refused = true;
+      }
+
+      const active = items.filter((it) => !it.dropped);
+      const dropped = items.filter((it) => it.dropped);
+      const used = totalTokens(active);
+      const free = Math.max(0, LIMIT - used);
+      const over = Math.max(0, used - LIMIT);
+
+      meterSummary.textContent = refused
+        ? `${used.toLocaleString()} / ${LIMIT.toLocaleString()} tokens (+${over.toLocaleString()} over — request refused)`
+        : `${used.toLocaleString()} / ${LIMIT.toLocaleString()} tokens (${free.toLocaleString()} free)`;
+      meterSummary.classList.toggle("is-over", refused);
+
+      meterBar.textContent = "";
+      meterBar.setAttribute(
+        "aria-label",
+        refused
+          ? `${used} of ${LIMIT} tokens used, over limit by ${over}`
+          : `${used} of ${LIMIT} tokens used, ${free} free`
+      );
+      const denom = Math.max(LIMIT, used);
+      active.forEach((it) => {
+        const seg = el("div", {
+          className: `ctx-seg ctx-seg--${it.kind}`,
+          title: `${it.label}: ${it.tokens} tokens`,
+        });
+        seg.style.width = `${(it.tokens / denom) * 100}%`;
+        meterBar.appendChild(seg);
+      });
+      if (free > 0) {
+        const freeSeg = el("div", {
+          className: "ctx-seg ctx-seg--free",
+          title: `Free space: ${free} tokens`,
+        });
+        freeSeg.style.width = `${(free / denom) * 100}%`;
+        meterBar.appendChild(freeSeg);
+      }
+
+      const KIND_LABELS = {
+        system: "System",
+        turn: "Turn",
+        doc: "Doc",
+        reply: "Reply",
+      };
+
+      activeList.textContent = "";
+      active.forEach((it) => {
+        activeList.appendChild(
+          el("li", { className: `ctx-item ctx-item--${it.kind}` }, [
+            el("span", { className: "ctx-kind-badge", textContent: KIND_LABELS[it.kind] }),
+            el("span", { className: "ctx-item-label", textContent: it.label }),
+            el("code", { textContent: `${it.tokens}` }),
+          ])
+        );
+      });
+
+      droppedWrap.hidden = dropped.length === 0;
+      droppedList.textContent = "";
+      dropped.forEach((it) => {
+        droppedList.appendChild(
+          el("li", { className: "ctx-item is-dropped" }, [
+            el("span", { className: "ctx-kind-badge", textContent: "Dropped" }),
+            el("span", { className: "ctx-item-label", textContent: it.label }),
+            el("code", { textContent: `${it.tokens}` }),
+          ])
+        );
+      });
+
+      const hasReply = items.some((it) => it.kind === "reply" && !it.dropped);
+      reserveBtn.textContent = hasReply
+        ? `Remove reply reserve (-${REPLY_SIZE})`
+        : `Reserve reply (+${REPLY_SIZE})`;
+
+      dropModeBtn.setAttribute("aria-pressed", String(mode === "drop"));
+      dropModeBtn.classList.toggle("is-selected", mode === "drop");
+      refuseModeBtn.setAttribute("aria-pressed", String(mode === "refuse"));
+      refuseModeBtn.classList.toggle("is-selected", mode === "refuse");
+
+      if (refused) {
+        setLive(
+          live,
+          `${lastAction} Request refused: ${used.toLocaleString()} tokens exceed the ${LIMIT.toLocaleString()}-token window by ${over.toLocaleString()}.`,
+          "bad"
+        );
+      } else if (newlyDropped.length > 0) {
+        setLive(
+          live,
+          `${lastAction} Window full, so pushed out: ${newlyDropped.join(", ")}.`,
+          "bad"
+        );
+      } else {
+        setLive(
+          live,
+          `${lastAction} ${used.toLocaleString()} of ${LIMIT.toLocaleString()} tokens fit (${free.toLocaleString()} free).`,
+          "ok"
+        );
+      }
+    }
+
+    addTurnBtn.addEventListener("click", () => {
+      turnCount += 1;
+      items.push({ id: nextId++, kind: "turn", label: `Chat turn ${turnCount}`, tokens: TURN_SIZE, dropped: false });
+      reconcile(`Added Chat turn ${turnCount}.`);
+    });
+
+    addDocBtn.addEventListener("click", () => {
+      docCount += 1;
+      items.push({ id: nextId++, kind: "doc", label: `Document ${docCount}`, tokens: DOC_SIZE, dropped: false });
+      reconcile(`Pasted Document ${docCount}.`);
+    });
+
+    reserveBtn.addEventListener("click", () => {
+      const idx = items.findIndex((it) => it.kind === "reply");
+      if (idx >= 0) {
+        items.splice(idx, 1);
+        reconcile("Removed reserved reply budget.");
+      } else {
+        items.push({ id: nextId++, kind: "reply", label: "Reserved reply", tokens: REPLY_SIZE, dropped: false });
+        reconcile(`Reserved ${REPLY_SIZE} tokens for the reply.`);
+      }
+    });
+
+    dropModeBtn.addEventListener("click", () => {
+      mode = "drop";
+      reconcile("Overflow mode: drop oldest turns.");
+    });
+
+    refuseModeBtn.addEventListener("click", () => {
+      mode = "refuse";
+      // Keep items as currently shown; new additions will refuse instead of dropping.
+      reconcile("Overflow mode: refuse request.");
+    });
+
+    resetBtn.addEventListener("click", () => {
+      seed();
+      reconcile("Reset context window.");
+    });
+
+    meterWrap.appendChild(meterSummary);
+    meterWrap.appendChild(meterBar);
+    meterWrap.appendChild(
+      el("div", { className: "ctx-legend" }, [
+        el("span", { className: "ctx-legend-item" }, [el("i", { className: "ctx-swatch ctx-seg--system" }), "System"]),
+        el("span", { className: "ctx-legend-item" }, [el("i", { className: "ctx-swatch ctx-seg--turn" }), "Chat turn"]),
+        el("span", { className: "ctx-legend-item" }, [el("i", { className: "ctx-swatch ctx-seg--doc" }), "Document"]),
+        el("span", { className: "ctx-legend-item" }, [el("i", { className: "ctx-swatch ctx-seg--reply" }), "Reply"]),
+      ])
+    );
+
+    droppedWrap.appendChild(el("h4", { className: "ctx-subhead", textContent: "Pushed out (no longer sent)" }));
+    droppedWrap.appendChild(droppedList);
+
+    widget.appendChild(
+      makeWidgetHeader("Context window budget", `${LIMIT.toLocaleString()}-token limit`)
+    );
+    widget.appendChild(
+      el("div", { className: "ctx-actions" }, [addTurnBtn, addDocBtn, reserveBtn, resetBtn])
+    );
+    widget.appendChild(
+      el("div", { className: "ctx-mode-row", role: "group", "aria-label": "When the window fills up" }, [
+        el("span", { className: "ctx-mode-label", textContent: "When full:" }),
+        dropModeBtn,
+        refuseModeBtn,
+      ])
+    );
+    widget.appendChild(meterWrap);
+    widget.appendChild(
+      el("div", { className: "ctx-lists" }, [
+        el("div", { className: "ctx-active-wrap" }, [
+          el("h4", { className: "ctx-subhead", textContent: "Sent in this request" }),
+          activeList,
+        ]),
+        droppedWrap,
+      ])
+    );
+    widget.appendChild(live);
+
+    seed();
+    reconcile("Started with system prompt and one chat turn.");
+  }
+
+  // ---------------------------------------------------------------------------
+  // 22. Widget: cost (token cost calculator with disk cache share)
+  // ---------------------------------------------------------------------------
+  function initCost(widget) {
+    const idBase = `cost-w-${Math.random().toString(36).slice(2, 7)}`;
+
+    function makeNumInput(suffix, value, min, max, step) {
+      const attrs = {
+        type: "number",
+        id: `${idBase}-${suffix}`,
+        className: "val-input",
+        value: String(value),
+        min: String(min),
+        step: String(step),
+      };
+      if (max !== undefined) attrs.max = String(max);
+      const input = el("input", attrs);
+      input.value = String(value);
+      return input;
+    }
+
+    const callsInput = makeNumInput("calls", 1000, 0, undefined, 1);
+    const inTokInput = makeNumInput("in-tok", 800, 0, undefined, 10);
+    const outTokInput = makeNumInput("out-tok", 200, 0, undefined, 10);
+    const inPriceInput = makeNumInput("in-price", "0.10", 0, undefined, 0.01);
+    const outPriceInput = makeNumInput("out-price", "0.40", 0, undefined, 0.01);
+    const cacheInput = makeNumInput("cache", 0, 0, 100, 5);
+
+    const totalEl = el("strong", { className: "cost-big" });
+    const inCostEl = el("strong");
+    const outCostEl = el("strong");
+    const savedEl = el("strong");
+    const tokensEl = el("span", { className: "cost-tokens" });
+    const live = makeLive("");
+
+    function money(n) {
+      if (!Number.isFinite(n) || n <= 0) return "$0.00";
+      if (n < 0.01) return `$${n.toFixed(4)}`;
+      if (n < 1) return `$${n.toFixed(3)}`;
+      return `$${n.toFixed(2)}`;
+    }
+
+    function nonNeg(input) {
+      const v = Number(input.value);
+      return Number.isFinite(v) && v >= 0 ? v : 0;
+    }
+
+    function render() {
+      const calls = nonNeg(callsInput);
+      const inTok = nonNeg(inTokInput);
+      const outTok = nonNeg(outTokInput);
+      const inPrice = nonNeg(inPriceInput);
+      const outPrice = nonNeg(outPriceInput);
+      const cachedPct = Math.min(100, nonNeg(cacheInput));
+      const billableShare = 1 - cachedPct / 100;
+
+      const billableCalls = calls * billableShare;
+      const totalInTokens = billableCalls * inTok;
+      const totalOutTokens = billableCalls * outTok;
+
+      const fullInCost = ((calls * inTok) / 1e6) * inPrice;
+      const fullOutCost = ((calls * outTok) / 1e6) * outPrice;
+      const fullTotal = fullInCost + fullOutCost;
+
+      const inCost = (totalInTokens / 1e6) * inPrice;
+      const outCost = (totalOutTokens / 1e6) * outPrice;
+      const total = inCost + outCost;
+      const saved = fullTotal - total;
+
+      totalEl.textContent = money(total);
+      inCostEl.textContent = money(inCost);
+      outCostEl.textContent = money(outCost);
+      savedEl.textContent = money(saved);
+      tokensEl.textContent =
+        `Billable calls: ${Math.round(billableCalls).toLocaleString()} of ${Math.round(calls).toLocaleString()} · ` +
+        `${Math.round(totalInTokens).toLocaleString()} input tokens · ${Math.round(totalOutTokens).toLocaleString()} output tokens`;
+
+      setLive(
+        live,
+        cachedPct > 0
+          ? `Total ${money(total)} (${money(inCost)} input + ${money(outCost)} output). ${cachedPct}% cached saves ${money(saved)}.`
+          : `Total ${money(total)} (${money(inCost)} input + ${money(outCost)} output) across ${Math.round(calls).toLocaleString()} calls.`
+      );
+    }
+
+    [callsInput, inTokInput, outTokInput, inPriceInput, outPriceInput, cacheInput].forEach((inp) =>
+      inp.addEventListener("input", render)
+    );
+
+    widget.appendChild(
+      makeWidgetHeader("Token cost estimator", "Example prices ($/1M tokens, not live rates)")
+    );
+    widget.appendChild(
+      el("div", { className: "cost-grid" }, [
+        el("label", { for: callsInput.id, className: "widget-field" }, [
+          el("span", { textContent: "Calls" }),
+          callsInput,
+        ]),
+        el("label", { for: inTokInput.id, className: "widget-field" }, [
+          el("span", { textContent: "Input tokens / call" }),
+          inTokInput,
+        ]),
+        el("label", { for: outTokInput.id, className: "widget-field" }, [
+          el("span", { textContent: "Output tokens / call" }),
+          outTokInput,
+        ]),
+        el("label", { for: inPriceInput.id, className: "widget-field" }, [
+          el("span", { textContent: "Example input $ / 1M" }),
+          inPriceInput,
+        ]),
+        el("label", { for: outPriceInput.id, className: "widget-field" }, [
+          el("span", { textContent: "Example output $ / 1M" }),
+          outPriceInput,
+        ]),
+        el("label", { for: cacheInput.id, className: "widget-field" }, [
+          el("span", { textContent: "Cached share (%)" }),
+          cacheInput,
+        ]),
+      ])
+    );
+    widget.appendChild(
+      el("p", {
+        className: "cost-note",
+        textContent:
+          "Prices shown (defaults $0.10 input, $0.40 output per 1M tokens) are example rates. Cached share models a disk cache that skips repeated calls completely.",
+      })
+    );
+    widget.appendChild(
+      el("div", { className: "cost-results" }, [
+        el("div", { className: "cost-card is-total" }, [el("small", { textContent: "Total cost" }), totalEl]),
+        el("div", { className: "cost-card" }, [el("small", { textContent: "Input cost" }), inCostEl]),
+        el("div", { className: "cost-card" }, [el("small", { textContent: "Output cost" }), outCostEl]),
+        el("div", { className: "cost-card is-saved" }, [el("small", { textContent: "Saved by cache" }), savedEl]),
+      ])
+    );
+    widget.appendChild(tokensEl);
+    widget.appendChild(live);
+    render();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 23. Widget: liar (enhances ol.liar-rounds into calibration game)
+  // ---------------------------------------------------------------------------
+  function initLiar(widget) {
+    const sourceList = widget.querySelector("ol.liar-rounds");
+    if (!sourceList) return;
+
+    const rounds = Array.from(sourceList.children)
+      .filter((li) => li.tagName === "LI")
+      .map((li, idx) => {
+        const lieIdx = Number(li.getAttribute("data-lie"));
+        const pNodes = Array.from(li.querySelectorAll(":scope > p"));
+        const topicEl = pNodes.find((p) => !p.classList.contains("why"));
+        const whyEl = pNodes.find((p) => p.classList.contains("why"));
+        const claims = Array.from(li.querySelectorAll(":scope > ul > li"));
+        if (!claims.length || !Number.isInteger(lieIdx)) return null;
+        return {
+          index: idx,
+          topic: topicEl ? topicEl.textContent.trim() : `Round ${idx + 1}`,
+          claims: claims.map((c) => c.cloneNode(true)),
+          why: whyEl ? whyEl.cloneNode(true) : null,
+          lieIdx,
+        };
+      })
+      .filter(Boolean);
+
+    if (!rounds.length) return;
+
+    sourceList.hidden = true;
+    const CONF_LEVELS = [50, 70, 90];
+
+    let roundPos = 0;
+    let selectedClaim = null;
+    let selectedConf = null;
+    let revealed = false;
+    let results = []; // { topic, conf, correct, brier }
+
+    const shell = el("div", { className: "liar-app" });
+    const live = makeLive("");
+
+    function appendClonedChildren(target, sourceNode) {
+      Array.from(sourceNode.childNodes).forEach((child) => {
+        target.appendChild(child.cloneNode(true));
+      });
+    }
+
+    function computeSummary() {
+      const n = results.length;
+      const meanBrier = n > 0 ? results.reduce((s, r) => s + r.brier, 0) / n : 0;
+      const hits = results.filter((r) => r.correct).length;
+      const byConf = CONF_LEVELS.map((conf) => {
+        const bucket = results.filter((r) => r.conf === conf);
+        const bucketHits = bucket.filter((r) => r.correct).length;
+        return {
+          conf,
+          count: bucket.length,
+          hits: bucketHits,
+          rate: bucket.length ? Math.round((bucketHits / bucket.length) * 100) : null,
+        };
+      });
+      return { n, hits, meanBrier, byConf };
+    }
+
+    function renderSummary() {
+      const summary = computeSummary();
+      shell.textContent = "";
+
+      const brierCard = el("div", { className: "liar-summary-stats" }, [
+        el("div", { className: "cost-card is-total" }, [
+          el("small", { textContent: "Mean Brier-style score" }),
+          el("strong", { className: "cost-big", textContent: summary.meanBrier.toFixed(3) }),
+        ]),
+        el("div", { className: "cost-card" }, [
+          el("small", { textContent: "Rounds right" }),
+          el("strong", { textContent: `${summary.hits} / ${summary.n}` }),
+        ]),
+      ]);
+
+      const tbody = el("tbody");
+      summary.byConf.forEach((row) => {
+        tbody.appendChild(
+          el("tr", null, [
+            el("td", { textContent: `${row.conf}%` }),
+            el("td", { textContent: row.count ? `${row.hits} / ${row.count}` : "—" }),
+            el("td", { textContent: row.rate !== null ? `${row.rate}%` : "Not used" }),
+          ])
+        );
+      });
+
+      const table = el("div", { className: "join-table-wrap" }, [
+        el("table", { className: "join-table liar-table" }, [
+          el("thead", null, [
+            el("tr", null, [
+              el("th", { textContent: "Confidence" }),
+              el("th", { textContent: "Hits" }),
+              el("th", { textContent: "Hit rate" }),
+            ]),
+          ]),
+          tbody,
+        ]),
+      ]);
+
+      const replayBtn = el("button", { type: "button", textContent: "Replay" });
+      replayBtn.addEventListener("click", () => {
+        roundPos = 0;
+        selectedClaim = null;
+        selectedConf = null;
+        revealed = false;
+        results = [];
+        renderRound();
+      });
+
+      shell.appendChild(el("h4", { className: "liar-topic", textContent: "Calibration summary" }));
+      shell.appendChild(brierCard);
+      shell.appendChild(
+        el("p", {
+          className: "liar-brier-note",
+          textContent:
+            "Brier score is the average of (confidence − outcome)², from 0 (perfect) to 1 (always 100% sure and wrong), so confident mistakes hurt much more than cautious ones.",
+        })
+      );
+      shell.appendChild(table);
+      shell.appendChild(el("div", { className: "liar-actions" }, [replayBtn]));
+      setLive(
+        live,
+        `Finished ${summary.n} rounds: ${summary.hits} right, mean Brier score ${summary.meanBrier.toFixed(3)}.`,
+        summary.meanBrier <= 0.2 ? "ok" : ""
+      );
+    }
+
+    function renderRound() {
+      const round = rounds[roundPos];
+      shell.textContent = "";
+
+      const meta = el("div", { className: "liar-meta" }, [
+        el("span", {
+          className: "liar-progress",
+          textContent: `Round ${roundPos + 1} of ${rounds.length}`,
+        }),
+        el("span", { className: "liar-running", textContent: `Completed: ${results.length} / ${rounds.length}` }),
+      ]);
+
+      const topicHeading = el("h4", { className: "liar-topic", textContent: round.topic });
+      const claimList = el("div", {
+        className: "liar-claims",
+        role: "group",
+        "aria-label": `Choose the false claim for ${round.topic}`,
+      });
+
+      round.claims.forEach((claimLi, idx) => {
+        const isPicked = selectedClaim === idx;
+        const isLie = idx === round.lieIdx;
+        let stateCls = "";
+        let tagText = "";
+        if (revealed) {
+          if (isLie) {
+            stateCls = " is-lie";
+            tagText = isPicked ? "Lie (your pick)" : "Lie";
+          } else {
+            stateCls = isPicked ? " is-wrong-pick" : " is-true";
+            tagText = isPicked ? "True (your pick)" : "True";
+          }
+        } else if (isPicked) {
+          stateCls = " is-selected";
+        }
+
+        const btn = el("button", {
+          type: "button",
+          className: `liar-claim-btn${stateCls}`,
+          "aria-pressed": String(isPicked),
+          disabled: revealed,
+        });
+        const textWrap = el("span", { className: "liar-claim-text" });
+        appendClonedChildren(textWrap, claimLi);
+        btn.appendChild(textWrap);
+        if (tagText) {
+          btn.appendChild(el("span", { className: "liar-claim-tag", textContent: tagText }));
+        }
+        btn.addEventListener("click", () => {
+          selectedClaim = idx;
+          renderRound();
+        });
+        claimList.appendChild(btn);
+      });
+
+      const confGroup = el("div", {
+        className: "liar-conf-group",
+        role: "group",
+        "aria-label": "How sure are you?",
+      }, [el("span", { className: "liar-conf-label", textContent: "Confidence:" })]);
+
+      CONF_LEVELS.forEach((level) => {
+        const active = selectedConf === level;
+        const cBtn = el("button", {
+          type: "button",
+          className: `btn-secondary sel-chip${active ? " is-selected" : ""}`,
+          "aria-pressed": String(active),
+          disabled: revealed,
+          textContent: `${level}%`,
+        });
+        cBtn.addEventListener("click", () => {
+          selectedConf = level;
+          renderRound();
+        });
+        confGroup.appendChild(cBtn);
+      });
+
+      const actions = el("div", { className: "liar-actions" });
+      if (!revealed) {
+        const revealBtn = el("button", {
+          type: "button",
+          textContent: "Reveal",
+          disabled: selectedClaim === null || selectedConf === null,
+        });
+        revealBtn.addEventListener("click", () => {
+          if (selectedClaim === null || selectedConf === null) return;
+          revealed = true;
+          const correct = selectedClaim === round.lieIdx;
+          const p = selectedConf / 100;
+          const brier = Math.pow(p - (correct ? 1 : 0), 2);
+          results.push({ topic: round.topic, conf: selectedConf, correct, brier });
+          renderRound();
+          setLive(
+            live,
+            correct
+              ? `Right at ${selectedConf}% confidence (round penalty ${brier.toFixed(3)}).`
+              : `Missed: claim ${round.lieIdx + 1} was the lie. At ${selectedConf}% confidence, penalty is ${brier.toFixed(3)}.`,
+            correct ? "ok" : "bad"
+          );
+        });
+        actions.appendChild(revealBtn);
+      } else {
+        const isLast = roundPos === rounds.length - 1;
+        const nextBtn = el("button", {
+          type: "button",
+          textContent: isLast ? "See summary" : "Next round",
+        });
+        nextBtn.addEventListener("click", () => {
+          if (isLast) {
+            renderSummary();
+          } else {
+            roundPos += 1;
+            selectedClaim = null;
+            selectedConf = null;
+            revealed = false;
+            renderRound();
+          }
+        });
+        actions.appendChild(nextBtn);
+      }
+
+      shell.appendChild(meta);
+      shell.appendChild(topicHeading);
+      shell.appendChild(claimList);
+      shell.appendChild(confGroup);
+      shell.appendChild(actions);
+
+      if (revealed && round.why) {
+        const whyBox = el("p", { className: "liar-why" });
+        appendClonedChildren(whyBox, round.why);
+        shell.appendChild(whyBox);
+      }
+
+      if (!revealed) {
+        if (selectedClaim === null && selectedConf === null) {
+          setLive(live, `Round ${roundPos + 1}: pick the false claim and choose your confidence (50%, 70%, or 90%).`);
+        } else if (selectedClaim === null) {
+          setLive(live, `Confidence set to ${selectedConf}%. Now pick the false claim.`);
+        } else if (selectedConf === null) {
+          setLive(live, "Claim selected. Now choose your confidence (50%, 70%, or 90%).");
+        } else {
+          setLive(live, `Ready to reveal at ${selectedConf}% confidence.`);
+        }
+      }
+    }
+
+    widget.appendChild(makeWidgetHeader("Liar's Terminal", `${rounds.length} rounds · calibration game`));
+    widget.appendChild(shell);
+    widget.appendChild(live);
+    renderRound();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 24. Widget: vectors (2D cosine similarity SVG playground)
+  // ---------------------------------------------------------------------------
+  function initVectors(widget) {
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    function svgEl(tag, attrs) {
+      const node = document.createElementNS(SVG_NS, tag);
+      if (attrs) {
+        for (const [k, v] of Object.entries(attrs)) {
+          node.setAttribute(k, String(v));
+        }
+      }
+      return node;
+    }
+
+    const POINTS = [
+      { id: "A", text: "The gate closes at 22:30.", x: 0.90, y: 0.20 },
+      { id: "B", text: "Late entry needs warden permission.", x: 0.78, y: 0.42 },
+      { id: "C", text: "Wi-Fi resets every night at 03:00.", x: 0.86, y: 0.76 },
+      { id: "D", text: "Submit complaints at the front desk.", x: 0.56, y: 0.62 },
+      { id: "E", text: "Late payment carries a Rs 50 fine.", x: 0.44, y: 0.84 },
+      { id: "F", text: "Mess fee is due on the 5th.", x: 0.24, y: 0.92 },
+    ];
+
+    const QUERIES = [
+      { id: "lock", label: "When do the doors lock?", x: 0.92, y: 0.24 },
+      { id: "fine", label: "What happens if I pay late?", x: 0.34, y: 0.90 },
+      { id: "wifi", label: "Why did my internet drop at 3 am?", x: 0.84, y: 0.80 },
+    ];
+
+    function cosine(ax, ay, bx, by) {
+      const magA = Math.hypot(ax, ay);
+      const magB = Math.hypot(bx, by);
+      if (!magA || !magB) return 0;
+      return (ax * bx + ay * by) / (magA * magB);
+    }
+
+    let activeQuery = QUERIES[0];
+    const markerId = `vec-arrow-${Math.random().toString(36).slice(2, 7)}`;
+
+    const qButtons = QUERIES.map((q) => {
+      const btn = el("button", {
+        type: "button",
+        className: "btn-secondary sel-chip",
+        textContent: q.label,
+      });
+      btn.addEventListener("click", () => {
+        activeQuery = q;
+        render();
+      });
+      return { q, btn };
+    });
+
+    const chartWrap = el("div", { className: "vec-chart-wrap" });
+    const listWrap = el("div", { className: "vec-list-wrap" });
+    const live = makeLive("");
+
+    function render() {
+      qButtons.forEach(({ q, btn }) => {
+        const active = q.id === activeQuery.id;
+        btn.setAttribute("aria-pressed", String(active));
+        btn.classList.toggle("is-selected", active);
+      });
+
+      const scored = POINTS.map((p) => ({
+        ...p,
+        sim: cosine(activeQuery.x, activeQuery.y, p.x, p.y),
+      })).sort((a, b) => b.sim - a.sim);
+
+      const topIds = new Set([scored[0].id, scored[1].id]);
+
+      const W = 380;
+      const H = 300;
+      const padL = 40;
+      const padR = 24;
+      const padT = 22;
+      const padB = 34;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+      const toX = (vx) => padL + vx * plotW;
+      const toY = (vy) => padT + plotH - vy * plotH;
+
+      const svg = svgEl("svg", {
+        viewBox: `0 0 ${W} ${H}`,
+        class: "vec-svg",
+        role: "img",
+        "aria-label": `2D illustrative embedding vectors for query "${activeQuery.label}"`,
+      });
+
+      const defs = svgEl("defs");
+      function addMarker(id, cls) {
+        const m = svgEl("marker", {
+          id,
+          viewBox: "0 0 10 10",
+          refX: "8",
+          refY: "5",
+          markerWidth: "6",
+          markerHeight: "6",
+          orient: "auto-start-reverse",
+        });
+        m.appendChild(svgEl("path", { d: "M 0 1 L 10 5 L 0 9 z", class: cls }));
+        defs.appendChild(m);
+      }
+      addMarker(`${markerId}-muted`, "vec-head-muted");
+      addMarker(`${markerId}-top`, "vec-head-top");
+      addMarker(`${markerId}-query`, "vec-head-query");
+      svg.appendChild(defs);
+
+      [0, 0.25, 0.5, 0.75, 1].forEach((tick) => {
+        const gx = toX(tick);
+        const gy = toY(tick);
+        svg.appendChild(
+          svgEl("line", { x1: gx, x2: gx, y1: padT, y2: padT + plotH, class: tick === 0 ? "axis-baseline" : "axis-grid" })
+        );
+        svg.appendChild(
+          svgEl("line", { x1: padL, x2: padL + plotW, y1: gy, y2: gy, class: tick === 0 ? "axis-baseline" : "axis-grid" })
+        );
+        if (tick === 0 || tick === 0.5 || tick === 1) {
+          const tx = svgEl("text", { x: gx, y: padT + plotH + 16, "text-anchor": "middle", class: "axis-tick" });
+          tx.textContent = tick.toFixed(1);
+          svg.appendChild(tx);
+          const ty = svgEl("text", { x: padL - 8, y: gy + 4, "text-anchor": "end", class: "axis-tick" });
+          ty.textContent = tick.toFixed(1);
+          svg.appendChild(ty);
+        }
+      });
+
+      const ox = toX(0);
+      const oy = toY(0);
+
+      // Draw non-top arrows first, then top 2, then query arrow on top.
+      scored
+        .slice()
+        .reverse()
+        .forEach((p) => {
+          const isTop = topIds.has(p.id);
+          const px = toX(p.x);
+          const py = toY(p.y);
+          svg.appendChild(
+            svgEl("line", {
+              x1: ox,
+              y1: oy,
+              x2: px,
+              y2: py,
+              class: isTop ? "vec-line-top" : "vec-line-muted",
+              "marker-end": `url(#${markerId}-${isTop ? "top" : "muted"})`,
+            })
+          );
+          svg.appendChild(
+            svgEl("circle", {
+              cx: px,
+              cy: py,
+              r: isTop ? 5 : 3.5,
+              class: isTop ? "vec-dot-top" : "vec-dot-muted",
+            })
+          );
+          const lbl = svgEl("text", {
+            x: px + (p.x > 0.85 ? -10 : 8),
+            y: py + (p.y > 0.88 ? 14 : -6),
+            "text-anchor": p.x > 0.85 ? "end" : "start",
+            class: isTop ? "vec-label-top" : "vec-label-muted",
+          });
+          lbl.textContent = `${p.id}`;
+          svg.appendChild(lbl);
+        });
+
+      const qx = toX(activeQuery.x);
+      const qy = toY(activeQuery.y);
+      svg.appendChild(
+        svgEl("line", {
+          x1: ox,
+          y1: oy,
+          x2: qx,
+          y2: qy,
+          class: "vec-line-query",
+          "marker-end": `url(#${markerId}-query)`,
+        })
+      );
+      svg.appendChild(svgEl("circle", { cx: qx, cy: qy, r: 5.5, class: "vec-dot-query" }));
+      const qLbl = svgEl("text", {
+        x: qx + (activeQuery.x > 0.75 ? -10 : 8),
+        y: qy + (activeQuery.y < 0.3 ? -10 : 16),
+        "text-anchor": activeQuery.x > 0.75 ? "end" : "start",
+        class: "vec-label-query",
+      });
+      qLbl.textContent = "Q";
+      svg.appendChild(qLbl);
+
+      chartWrap.textContent = "";
+      chartWrap.appendChild(svg);
+
+      const list = el("ol", { className: "vec-rank", "aria-label": "Sentences ranked by cosine similarity" });
+      scored.forEach((p, rankIdx) => {
+        const isTop = rankIdx < 2;
+        list.appendChild(
+          el("li", { className: `vec-rank-item${isTop ? " is-top" : ""}` }, [
+            el("span", { className: "vec-id", textContent: p.id }),
+            el("div", { className: "vec-item-body" }, [
+              el("span", { className: "vec-item-text", textContent: p.text }),
+              el("small", {
+                className: "vec-coords",
+                textContent: `(${p.x.toFixed(2)}, ${p.y.toFixed(2)})`,
+              }),
+            ]),
+            el("div", { className: "vec-score-col" }, [
+              el("code", { className: "vec-sim", textContent: p.sim.toFixed(3) }),
+              isTop
+                ? el("span", { className: "vec-top-badge", textContent: `Top ${rankIdx + 1}` })
+                : null,
+            ]),
+          ])
+        );
+      });
+      listWrap.textContent = "";
+      listWrap.appendChild(list);
+
+      setLive(
+        live,
+        `Top 2 for "${activeQuery.label}": ${scored[0].id} (${scored[0].sim.toFixed(3)}) and ${scored[1].id} (${scored[1].sim.toFixed(3)}).`,
+        "ok"
+      );
+    }
+
+    widget.appendChild(
+      makeWidgetHeader("2D vector similarity", "Illustrative coordinates only")
+    );
+    widget.appendChild(
+      el("p", {
+        className: "cost-note",
+        textContent:
+          "Real embeddings have hundreds or thousands of dimensions. These 2D positions are illustrative so you can see the angles directly.",
+      })
+    );
+    widget.appendChild(
+      el("div", { className: "sel-examples", role: "group", "aria-label": "Choose a query" }, qButtons.map((b) => b.btn))
+    );
+    widget.appendChild(el("div", { className: "vec-layout" }, [chartWrap, listWrap]));
+    widget.appendChild(live);
+    render();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 25. Widget: chunks (matches rag.py split rule from day4.html)
+  // ---------------------------------------------------------------------------
+  function initChunks(widget) {
+    const ANSWER = "Quiet hours begin at 23:00 on weeknights and 00:30 on weekends.";
+    const TEXT =
+      "Kaveri Residence welcomes guests between 09:00 and 20:00 at the main reception desk. " +
+      "All visitors must sign the register and leave an ID badge before entering the wing. " +
+      "Laundry machines on the ground floor accept coins and close for cleaning every Tuesday morning. " +
+      ANSWER + " " +
+      "Residents using shared study rooms after midnight should wear headphones and keep the door shut. " +
+      "Lost keys cost Rs 150 to replace at the warden office during weekday hours.";
+    const ANS_START = TEXT.indexOf(ANSWER);
+    const ANS_END = ANS_START + ANSWER.length;
+
+    const idBase = `chunks-w-${Math.random().toString(36).slice(2, 7)}`;
+    const sizeSlider = el("input", {
+      type: "range",
+      id: `${idBase}-size`,
+      className: "axis-slider",
+      min: "80",
+      max: "400",
+      step: "10",
+      value: "300",
+    });
+    const overlapSlider = el("input", {
+      type: "range",
+      id: `${idBase}-overlap`,
+      className: "axis-slider",
+      min: "0",
+      max: "290",
+      step: "10",
+      value: "0",
+    });
+    const sizeVal = el("span", { className: "axis-val", textContent: "300" });
+    const overlapVal = el("span", { className: "axis-val", textContent: "0" });
+    const summaryEl = el("div", { className: "chunks-summary" });
+    const container = el("div", { className: "chunks-list" });
+    const live = makeLive("");
+
+    function splitLikeRagPy(text, size, overlap) {
+      // Exact match to rag.py:
+      // step = size - overlap
+      // [text[i:i + size] for i in range(0, max(len(text) - overlap, 1), step)]
+      const step = size - overlap;
+      const limit = Math.max(text.length - overlap, 1);
+      const out = [];
+      for (let i = 0; i < limit; i += step) {
+        out.push({ start: i, end: Math.min(i + size, text.length), text: text.slice(i, i + size) });
+      }
+      return out;
+    }
+
+    function appendHighlightedSlice(parent, sliceText, absStart, prevEnd) {
+      const absEnd = absStart + sliceText.length;
+      const cuts = new Set([absStart, absEnd]);
+      if (prevEnd > absStart && prevEnd < absEnd) cuts.add(prevEnd);
+      if (ANS_START > absStart && ANS_START < absEnd) cuts.add(ANS_START);
+      if (ANS_END > absStart && ANS_END < absEnd) cuts.add(ANS_END);
+      const sorted = Array.from(cuts).sort((a, b) => a - b);
+      for (let k = 0; k < sorted.length - 1; k += 1) {
+        const s = sorted[k];
+        const e = sorted[k + 1];
+        const segText = sliceText.slice(s - absStart, e - absStart);
+        const inOverlap = s < prevEnd;
+        const inAnswer = s >= ANS_START && e <= ANS_END;
+        if (inOverlap && inAnswer) {
+          parent.appendChild(
+            el("mark", { className: "chunk-overlap chunk-answer", textContent: segText })
+          );
+        } else if (inOverlap) {
+          parent.appendChild(el("mark", { className: "chunk-overlap", textContent: segText }));
+        } else if (inAnswer) {
+          parent.appendChild(el("span", { className: "chunk-answer", textContent: segText }));
+        } else {
+          parent.appendChild(document.createTextNode(segText));
+        }
+      }
+    }
+
+    function render() {
+      const size = Number(sizeSlider.value);
+      const maxOverlap = Math.max(0, size - 10);
+      overlapSlider.max = String(maxOverlap);
+      let overlap = Number(overlapSlider.value);
+      if (overlap >= size) {
+        overlap = maxOverlap;
+        overlapSlider.value = String(overlap);
+      }
+
+      sizeVal.textContent = String(size);
+      overlapVal.textContent = String(overlap);
+
+      const pieces = splitLikeRagPy(TEXT, size, overlap);
+      const wholeHits = [];
+
+      container.textContent = "";
+      pieces.forEach((piece, idx) => {
+        const hasWhole = piece.text.includes(ANSWER);
+        if (hasWhole) wholeHits.push(idx + 1);
+        const prevEnd = idx > 0 ? pieces[idx - 1].end : 0;
+        const overlapCount = Math.max(0, prevEnd - piece.start);
+
+        const body = el("p", { className: "chunk-text" });
+        appendHighlightedSlice(body, piece.text, piece.start, prevEnd);
+
+        const badges = [];
+        if (overlapCount > 0) {
+          badges.push(el("span", { className: "chunk-badge", textContent: `${overlapCount} chars overlap` }));
+        }
+        if (hasWhole) {
+          badges.push(el("span", { className: "chunk-badge is-whole", textContent: "Whole answer" }));
+        }
+
+        container.appendChild(
+          el("article", { className: `chunk-card${hasWhole ? " is-whole" : ""}` }, [
+            el("div", { className: "chunk-head" }, [
+              el("strong", { textContent: `Chunk ${idx + 1} · chars ${piece.start}–${piece.end}` }),
+              el("div", { className: "chunk-badges" }, badges),
+            ]),
+            body,
+          ])
+        );
+      });
+
+      summaryEl.textContent = "";
+      summaryEl.appendChild(
+        el("span", { textContent: `${pieces.length} chunk${pieces.length === 1 ? "" : "s"} · ` })
+      );
+      summaryEl.appendChild(
+        el("span", {
+          className: wholeHits.length ? "chunks-verdict is-ok" : "chunks-verdict is-bad",
+          textContent: wholeHits.length
+            ? `Whole answer in chunk ${wholeHits.join(", ")}`
+            : "Answer sentence is split across chunks",
+        })
+      );
+
+      setLive(
+        live,
+        wholeHits.length
+          ? `${pieces.length} chunks (size ${size}, overlap ${overlap}). The answer sentence is whole in chunk ${wholeHits.join(", ")}.`
+          : `${pieces.length} chunks (size ${size}, overlap ${overlap}). The answer sentence is cut in two — increase size or overlap.`,
+        wholeHits.length ? "ok" : "bad"
+      );
+    }
+
+    sizeSlider.addEventListener("input", render);
+    overlapSlider.addEventListener("input", render);
+
+    widget.appendChild(
+      makeWidgetHeader("Chunk size & overlap", "Same split rule as rag.py")
+    );
+    widget.appendChild(
+      el("div", { className: "chunks-controls" }, [
+        el("div", { className: "chunks-slider-row" }, [
+          el("label", { for: sizeSlider.id, className: "axis-slider-label" }, [
+            el("span", { textContent: "Chunk size (chars): " }),
+            sizeVal,
+          ]),
+          sizeSlider,
+        ]),
+        el("div", { className: "chunks-slider-row" }, [
+          el("label", { for: overlapSlider.id, className: "axis-slider-label" }, [
+            el("span", { textContent: "Overlap (chars): " }),
+            overlapVal,
+          ]),
+          overlapSlider,
+        ]),
+      ])
+    );
+    widget.appendChild(
+      el("p", { className: "cost-note" }, [
+        el("span", { textContent: "Target sentence: " }),
+        el("span", { className: "chunk-answer", textContent: ANSWER }),
+        el("span", { textContent: " · " }),
+        el("mark", { className: "chunk-overlap", textContent: "Shaded" }),
+        el("span", { textContent: " = overlap repeated from previous chunk." }),
+      ])
+    );
+    widget.appendChild(summaryEl);
+    widget.appendChild(container);
+    widget.appendChild(live);
+    render();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 26. Widget: agentloop (enhances ol.agent-steps with stepping + msg count)
+  // ---------------------------------------------------------------------------
+  function initAgentloop(widget) {
+    const sourceList = widget.querySelector("ol.agent-steps");
+    if (!sourceList) return;
+
+    const KIND_META = {
+      you: "You",
+      model: "Model",
+      code: "Your code",
+    };
+
+    const steps = Array.from(sourceList.children)
+      .filter((li) => li.tagName === "LI")
+      .map((li, idx) => {
+        const kind = (li.getAttribute("data-kind") || "code").toLowerCase();
+        const heading = li.querySelector("b");
+        const body = li.querySelector("p");
+        const codeCount = body ? body.querySelectorAll("code").length : 0;
+        // Count how many entries this step appends to messages[] in agent.py:
+        // code returns 1 tool message per tool call result; you/model append 1 message.
+        const msgDelta = kind === "code" ? Math.max(1, codeCount) : 1;
+        return {
+          idx,
+          kind,
+          kindLabel: KIND_META[kind] || kind,
+          title: heading ? heading.textContent.trim() : `Step ${idx + 1}`,
+          bodyNode: body ? body.cloneNode(true) : null,
+          msgDelta,
+        };
+      });
+
+    if (!steps.length) return;
+    sourceList.hidden = true;
+
+    let current = 1; // 1..steps.length
+
+    const backBtn = el("button", { type: "button", className: "btn-secondary", textContent: "Back" });
+    const nextBtn = el("button", { type: "button", textContent: "Next" });
+    const resetBtn = el("button", { type: "button", className: "btn-secondary", textContent: "Reset" });
+    const stepStat = el("span", { className: "agent-stat" });
+    const msgStat = el("span", { className: "agent-stat agent-stat--msgs" });
+    const trail = el("ol", { className: "agent-trail", "aria-label": "Agent run trace" });
+    const live = makeLive("");
+
+    function appendClonedChildren(target, sourceNode) {
+      Array.from(sourceNode.childNodes).forEach((child) => {
+        target.appendChild(child.cloneNode(true));
+      });
+    }
+
+    function render() {
+      let msgCount = 1; // starts with 1 system message
+      trail.textContent = "";
+
+      steps.forEach((step, i) => {
+        const stepNum = i + 1;
+        const shown = stepNum <= current;
+        if (shown) msgCount += step.msgDelta;
+        if (!shown) return;
+
+        const isCurrent = stepNum === current;
+        const li = el("li", {
+          className: `agent-card agent-card--${step.kind}${isCurrent ? " is-current" : ""}`,
+        });
+        const head = el("div", { className: "agent-card-head" }, [
+          el("span", { className: `agent-kind agent-kind--${step.kind}`, textContent: step.kindLabel }),
+          el("strong", { textContent: step.title }),
+          el("span", { className: "agent-msg-pill", textContent: `messages: ${msgCount}` }),
+        ]);
+        li.appendChild(head);
+        if (step.bodyNode) {
+          const p = el("p", { className: "agent-card-body" });
+          appendClonedChildren(p, step.bodyNode);
+          li.appendChild(p);
+        }
+        trail.appendChild(li);
+      });
+
+      stepStat.textContent = `Step ${current} of ${steps.length}`;
+      msgStat.textContent = `messages list: ${msgCount} ${msgCount === 1 ? "item" : "items"} (incl. system)`;
+      backBtn.disabled = current <= 1;
+      nextBtn.disabled = current >= steps.length;
+
+      const cur = steps[current - 1];
+      setLive(
+        live,
+        `Step ${current} of ${steps.length} (${cur.kindLabel}): ${cur.title}. messages list now has ${msgCount} items.`
+      );
+    }
+
+    backBtn.addEventListener("click", () => {
+      if (current > 1) {
+        current -= 1;
+        render();
+      }
+    });
+    nextBtn.addEventListener("click", () => {
+      if (current < steps.length) {
+        current += 1;
+        render();
+      }
+    });
+    resetBtn.addEventListener("click", () => {
+      current = 1;
+      render();
+    });
+
+    widget.appendChild(makeWidgetHeader("Agent loop stepper", "Watch the messages list grow"));
+    widget.appendChild(
+      el("div", { className: "agent-bar" }, [
+        el("div", { className: "agent-controls" }, [backBtn, nextBtn, resetBtn]),
+        el("div", { className: "agent-stats" }, [stepStat, msgStat]),
+      ])
+    );
+    widget.appendChild(trail);
+    widget.appendChild(live);
+    render();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 27. Widget: trifecta (lethal trifecta risk explorer)
+  // ---------------------------------------------------------------------------
+  function initTrifecta(widget) {
+    const idBase = `trifecta-w-${Math.random().toString(36).slice(2, 7)}`;
+
+    const LEGS = [
+      {
+        key: "priv",
+        id: `${idBase}-priv`,
+        title: "Private data",
+        desc: "Access to files, emails, databases or keys.",
+        checked: true,
+      },
+      {
+        key: "untrusted",
+        id: `${idBase}-untrusted`,
+        title: "Untrusted content",
+        desc: "Reads web pages, incoming emails or outside documents.",
+        checked: true,
+      },
+      {
+        key: "exfil",
+        id: `${idBase}-exfil`,
+        title: "Can send out",
+        desc: "Can email, post publicly or call an outside URL.",
+        checked: true,
+      },
+    ];
+
+    const toggles = {};
+    const grid = el("div", { className: "trifecta-grid", role: "group", "aria-label": "Lethal trifecta legs" });
+
+    LEGS.forEach((leg) => {
+      const cb = el("input", { type: "checkbox", id: leg.id });
+      cb.checked = leg.checked;
+      const stateTag = el("span", { className: "trifecta-state" });
+      const card = el("label", { for: leg.id, className: "trifecta-card" }, [
+        el("div", { className: "trifecta-card-head" }, [
+          cb,
+          el("strong", { textContent: leg.title }),
+          stateTag,
+        ]),
+        el("span", { className: "trifecta-desc", textContent: leg.desc }),
+      ]);
+      toggles[leg.key] = { cb, card, stateTag, title: leg.title };
+      cb.addEventListener("change", render);
+      grid.appendChild(card);
+    });
+
+    const verdictEl = el("div", { className: "trifecta-verdict" });
+    const live = makeLive("");
+
+    function render() {
+      const p = toggles.priv.cb.checked;
+      const u = toggles.untrusted.cb.checked;
+      const e = toggles.exfil.cb.checked;
+
+      Object.values(toggles).forEach((t) => {
+        t.card.classList.toggle("is-on", t.cb.checked);
+        t.stateTag.textContent = t.cb.checked ? "On" : "Off";
+      });
+
+      const key = `${p ? 1 : 0}${u ? 1 : 0}${e ? 1 : 0}`;
+      const CASES = {
+        "111": {
+          risk: true,
+          headline: "Data can be stolen",
+          msg: "All three legs are active: a hidden instruction in an incoming email can make the agent read a private file and send it to an attacker's address.",
+        },
+        "011": {
+          risk: false,
+          headline: "Missing leg: Private data",
+          msg: "An attacker can still trick the agent into sending spam or bad requests, but there is no private data for it to steal.",
+        },
+        "101": {
+          risk: false,
+          headline: "Missing leg: Untrusted content",
+          msg: "Only your own instructions enter the context, so no outside document can tell the agent to send your private data away.",
+        },
+        "110": {
+          risk: false,
+          headline: "Missing leg: Can send out",
+          msg: "Untrusted text may still mislead the model while it reads private data, but the agent has no tool to ship the data out.",
+        },
+        "100": {
+          risk: false,
+          headline: "Missing legs: Untrusted content and Can send out",
+          msg: "The agent touches your private data only on your instructions and cannot send anything outward.",
+        },
+        "010": {
+          risk: false,
+          headline: "Missing legs: Private data and Can send out",
+          msg: "A sandboxed summarizer reading outside text can still produce a wrong summary, but it cannot leak secrets or act outside.",
+        },
+        "001": {
+          risk: false,
+          headline: "Missing legs: Private data and Untrusted content",
+          msg: "Only your own commands trigger outbound actions, with no private records to expose and no outsider text to hijack it.",
+        },
+        "000": {
+          risk: false,
+          headline: "All three legs removed",
+          msg: "Without private data, untrusted input, or outbound access, there is no path to steal data through prompt injection.",
+        },
+      };
+
+      const info = CASES[key];
+      verdictEl.className = `trifecta-verdict ${info.risk ? "is-danger" : "is-safe"}`;
+      verdictEl.textContent = info.headline;
+      setLive(live, `${info.headline} — ${info.msg}`, info.risk ? "bad" : "ok");
+    }
+
+    widget.appendChild(makeWidgetHeader("Lethal trifecta explorer", "Toggle any leg off"));
+    widget.appendChild(grid);
+    widget.appendChild(verdictEl);
+    widget.appendChild(live);
+    render();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 28. Widget: calibration (reads localStorage for days 1..5)
+  // ---------------------------------------------------------------------------
+  function initCalibration(widget) {
+    const spec = widget.getAttribute("data-days") || "";
+    const days = spec
+      .split(";")
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((part) => {
+        const colonIdx = part.indexOf(":");
+        if (colonIdx === -1) return null;
+        const dayNum = Number(part.slice(0, colonIdx).trim());
+        const ids = part
+          .slice(colonIdx + 1)
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        return Number.isInteger(dayNum) && dayNum > 0 ? { day: dayNum, ids } : null;
+      })
+      .filter(Boolean);
+
+    if (!days.length) return;
+
+    const tableWrap = el("div", { className: "join-table-wrap" });
+    const live = makeLive("");
+
+    function readDayState(dayNum) {
+      if (`day${dayNum}` === PAGE_ID) {
+        return { data: state, corrupt: false, missing: false };
+      }
+      try {
+        const raw = window.localStorage.getItem(`tds-bootcamp-day${dayNum}-state-v1`);
+        if (!raw) return { data: null, corrupt: false, missing: true };
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return { data: null, corrupt: true, missing: false };
+        }
+        return {
+          data: {
+            tasks: parsed.tasks && typeof parsed.tasks === "object" ? parsed.tasks : {},
+            fields: parsed.fields && typeof parsed.fields === "object" ? parsed.fields : {},
+          },
+          corrupt: false,
+          missing: false,
+        };
+      } catch (_err) {
+        return { data: null, corrupt: true, missing: false };
+      }
+    }
+
+    function render() {
+      const tbody = el("tbody");
+      let daysWithData = 0;
+      let corruptCount = 0;
+      let totalTicked = 0;
+      let totalTasks = 0;
+
+      days.forEach(({ day, ids }) => {
+        const total = ids.length;
+        totalTasks += total;
+        const res = readDayState(day);
+        if (res.corrupt) corruptCount += 1;
+
+        let ticked = 0;
+        let predicted = null;
+        if (res.data) {
+          if (!res.missing) daysWithData += 1;
+          ids.forEach((id) => {
+            if (res.data.tasks[id] && res.data.tasks[id].done) ticked += 1;
+          });
+          const rawProphecy = res.data.fields && res.data.fields.prophecy;
+          if (rawProphecy !== undefined && rawProphecy !== null && String(rawProphecy).trim() !== "") {
+            const num = Number(rawProphecy);
+            if (Number.isFinite(num) && num >= 0) {
+              predicted = Math.min(total, num);
+            }
+          }
+        }
+        totalTicked += ticked;
+
+        const predPct = predicted !== null && total > 0 ? Math.round((predicted / total) * 100) : 0;
+        const tickPct = total > 0 ? Math.round((ticked / total) * 100) : 0;
+
+        const predBar = el("div", { className: "cal-bar-fill is-pred" });
+        predBar.style.width = `${predPct}%`;
+        const tickBar = el("div", { className: "cal-bar-fill is-tick" });
+        tickBar.style.width = `${tickPct}%`;
+
+        const barsCell = el("td", { className: "cal-bars-cell" }, [
+          el("div", { className: "cal-bar-row" }, [
+            el("span", { className: "cal-bar-key", textContent: "Pred" }),
+            el("div", { className: "cal-bar-track", "aria-hidden": "true" }, [predBar]),
+          ]),
+          el("div", { className: "cal-bar-row" }, [
+            el("span", { className: "cal-bar-key", textContent: "Tick" }),
+            el("div", { className: "cal-bar-track", "aria-hidden": "true" }, [tickBar]),
+          ]),
+        ]);
+
+        const dayLabel = `Day ${day}${`day${day}` === PAGE_ID ? " (today)" : ""}`;
+        const predText = res.corrupt
+          ? "Invalid"
+          : predicted !== null
+            ? `${predicted} / ${total}`
+            : "—";
+
+        tbody.appendChild(
+          el("tr", { className: `day${day}` === PAGE_ID ? "is-today" : null }, [
+            el("th", { scope: "row", textContent: dayLabel }),
+            el("td", { className: "cal-num", textContent: predText }),
+            el("td", { className: "cal-num", textContent: res.corrupt ? "Invalid" : `${ticked} / ${total}` }),
+            barsCell,
+          ])
+        );
+      });
+
+      const table = el("table", { className: "join-table cal-table" }, [
+        el("thead", null, [
+          el("tr", null, [
+            el("th", { textContent: "Day" }),
+            el("th", { textContent: "Predicted" }),
+            el("th", { textContent: "Ticked" }),
+            el("th", { textContent: "Bars" }),
+          ]),
+        ]),
+        tbody,
+      ]);
+
+      tableWrap.textContent = "";
+      tableWrap.appendChild(table);
+
+      let msg = `${totalTicked} / ${totalTasks} core tasks ticked across Days 1–${days.length} (${daysWithData} day${daysWithData === 1 ? "" : "s"} with saved data).`;
+      if (corruptCount > 0) {
+        msg += ` Ignored ${corruptCount} unreadable saved day${corruptCount === 1 ? "" : "s"}.`;
+      }
+      setLive(live, msg, corruptCount > 0 ? "bad" : "");
+    }
+
+    widget.appendChild(
+      makeWidgetHeader("Predicted vs ticked", "Reads saved progress from this browser")
+    );
+    widget.appendChild(
+      el("div", { className: "cal-legend" }, [
+        el("span", { className: "ctx-legend-item" }, [el("i", { className: "cal-swatch is-pred" }), "Predicted"]),
+        el("span", { className: "ctx-legend-item" }, [el("i", { className: "cal-swatch is-tick" }), "Ticked"]),
+      ])
+    );
+    widget.appendChild(tableWrap);
+    widget.appendChild(live);
+
+    stateListeners.push(render);
+    window.addEventListener("storage", (e) => {
+      if (e.key && /^tds-bootcamp-day\d+-state-v1$/.test(e.key)) render();
+    });
+    render();
+  }
+
+  // ---------------------------------------------------------------------------
   // Boot everything safely
   // ---------------------------------------------------------------------------
   function initWidgets() {
@@ -2895,6 +4605,15 @@
       validate: initValidate,
       cors: initCors,
       ci: initCi,
+      sampler: initSampler,
+      context: initContext,
+      cost: initCost,
+      liar: initLiar,
+      vectors: initVectors,
+      chunks: initChunks,
+      agentloop: initAgentloop,
+      trifecta: initTrifecta,
+      calibration: initCalibration,
     };
     document.querySelectorAll(".widget[data-widget]").forEach((node) => {
       const kind = node.getAttribute("data-widget");

@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Day 1: Machine, code, history | TDS Bootcamp</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/app.js" defer></script>
+</head>
+<body data-page="day1">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a href="index.html" class="brand">TDS Bootcamp</a>
+  <nav aria-label="Sessions">
+    <a href="#s1">1.1 Terminal</a>
+    <a href="#s2">1.2 Python</a>
+    <a href="#s3">1.3 Git</a>
+    <a href="#wrap">Wrap up</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="hero">
+  <p class="kicker">Day 1 of 5</p>
+  <h1>Machine, code, history</h1>
+  <p class="lede">By tonight you can tell a computer exactly what to do, run your code anywhere, and undo any mistake. AI helps from the first minute. You still own the result.</p>
+  <aside class="rule">
+    <h2>The one rule</h2>
+    <p>Every answer comes with <strong>how you checked it</strong>. "The AI said so" is not a check.</p>
+  </aside>
+  <div class="loop" role="list" aria-label="How to work with AI">
+    <div role="listitem"><b>Predict</b><span>What should happen?</span></div>
+    <div role="listitem"><b>Ask</b><span>Goal, what you ran, exact error.</span></div>
+    <div role="listitem"><b>Read</b><span>Understand before you paste.</span></div>
+    <div role="listitem"><b>Run</b><span>On a copy if it can destroy.</span></div>
+    <div role="listitem"><b>Check</b><span>Prove it a second way.</span></div>
+  </div>
+</section>
+
+<section class="setup" id="setup">
+  <h2>Set up in five minutes</h2>
+  <p>Linux and macOS: open Terminal. Windows: run <code>wsl --install</code> in PowerShell as administrator, restart, then open <em>Ubuntu</em>. All commands below run there.</p>
+  <pre class="cmd"><code>curl -LsSf https://astral.sh/uv/install.sh | sh
+sudo apt install -y git      # macOS: xcode-select --install</code></pre>
+  <p>Close the terminal, open it again, then build <em>your own</em> lab. Use your student email as the seed, so your answers are yours alone. Nothing is sent anywhere.</p>
+  <p><a class="button" href="lab.py" download>Download lab.py</a></p>
+  <pre class="cmd"><code>mkdir -p ~/tds &amp;&amp; cd ~/tds
+# move the downloaded lab.py into this folder, then:
+uv run lab.py setup you@example.com</code></pre>
+</section>
+
+<!-- ============ 1.1 ============ -->
+<section class="session" id="s1">
+  <header>
+    <p class="kicker">Session 1.1</p>
+    <h2>The terminal, with AI beside you</h2>
+    <p class="why-work"><b>At work:</b> servers, pipelines and AI agents all live in a shell. If you cannot read what an agent is about to run, you cannot approve it.</p>
+  </header>
+
+  <h3>A command is a sentence</h3>
+  <p>Verb, adverbs, object. Point at each part.</p>
+  <div class="widget" data-widget="anatomy">
+    <code><span data-explain="The program to run: the verb.">grep</span> <span data-explain="Flag: ignore upper and lower case.">-i</span> <span data-explain="Flag: show line numbers.">-n</span> <span data-explain="Argument: the text to look for. Quotes keep it as one piece.">"timeout"</span> <span data-explain="Argument: where to look. A path relative to where you are.">logs/server.log</span> <span data-explain="Pipe: hand the output to the next program.">|</span> <span data-explain="Another program: keep only the first 5 lines.">head -n 5</span></code>
+  </div>
+
+  <h3>Where am I?</h3>
+  <p>Files form a tree. An <b>absolute path</b> starts at the root <code>/</code>. A <b>relative path</b> starts where you stand. <code>.</code> is here, <code>..</code> is one level up, <code>~</code> is home. Click around: set where you stand, then pick a target.</p>
+  <div class="widget" data-widget="paths"></div>
+
+  <h3>Small tools, joined by pipes</h3>
+  <p>Unix gives you small programs that each do one thing. The pipe <code>|</code> joins them. Switch stages on and watch a raw log turn into an answer.</p>
+  <div class="widget" data-widget="pipeline"></div>
+
+  <h3>Ten commands and two safety habits</h3>
+  <dl class="glossary">
+    <div><dt>pwd · ls · cd</dt><dd>Where am I, what is here, move.</dd></div>
+    <div><dt>mkdir · cp · mv</dt><dd>Make, copy, move or rename.</dd></div>
+    <div><dt>rm</dt><dd>Delete. There is no recycle bin.</dd></div>
+    <div><dt>cat · head · tail</dt><dd>Read a file, its start, its end.</dd></div>
+    <div><dt>grep · sort · uniq · wc</dt><dd>Find, order, collapse, count.</dd></div>
+    <div><dt>&gt; and &gt;&gt;</dt><dd>Write to a file (replace), or add to its end.</dd></div>
+    <div><dt>$VAR · PATH</dt><dd>Named values. PATH is the list of folders searched for programs.</dd></div>
+    <div><dt>$?</dt><dd>Exit code of the last command. 0 means success. Scripts and agents rely on it.</dd></div>
+  </dl>
+  <p><b>Habit 1:</b> <code>echo</code> before you destroy. <b>Habit 2:</b> <code>command --help</code> is often faster than searching.</p>
+
+  <h3>Predict first</h3>
+  <fieldset class="predict" data-answer="2">
+    <legend>A script runs <code>rm -rf "$BUILD_DIR"/*</code> but <code>BUILD_DIR</code> was never set. What does the shell try to delete?</legend>
+    <label><input type="radio" name="q-rm" value="0"> Nothing, it stops with an error</label>
+    <label><input type="radio" name="q-rm" value="1"> Everything in the current folder</label>
+    <label><input type="radio" name="q-rm" value="2"> Everything under <code>/</code> that you are allowed to delete</label>
+    <p class="why">An unset variable becomes empty, so the line is <code>rm -rf /*</code>. Add <code>set -u</code> to scripts, or write <code>"${BUILD_DIR:?}"</code>, which stops if it is empty. Never run it to find out.</p>
+  </fieldset>
+
+  <h3>Tasks</h3>
+  <article class="task" data-id="t-rename" data-level="core">
+    <h4>500 badly named files</h4>
+    <p><code>lab/photos/</code> has names like <code>IMG 07-03-2025 goa (12).txt</code> (day-month-year). Rename every file to <code>2025-03-07_goa_12.txt</code> (year-month-day, then the place, then the number). One command or one short script. Print the new names first, rename second.</p>
+    <pre class="prompt"><code>I have files named like "IMG 07-03-2025 goa (12).txt" (DD-MM-YYYY).
+I want "2025-03-07_goa_12.txt". Give me a bash loop that only PRINTS
+old -> new first. Explain each part in one line.</code></pre>
+    <pre class="cmd"><code>uv run lab.py check rename</code></pre>
+  </article>
+  <article class="task" data-id="t-log" data-level="core">
+    <h4>Who is hammering the server?</h4>
+    <p>In <code>lab/server.log</code>, find the IP with the most requests, and count the requests that returned a 5xx status. Then confirm one of the two numbers a second way.</p>
+    <pre class="cmd"><code>uv run lab.py check log TOP_IP COUNT_5XX</code></pre>
+  </article>
+  <article class="task" data-id="t-record" data-level="core">
+    <h4>Record your work</h4>
+    <p>TDS asks for terminal recordings, and many students first meet them under a deadline. Record yourself solving the log task, then replay it. Never type a password or key while recording.</p>
+    <pre class="cmd"><code>uvx asciinema rec day1.cast     # type exit to stop
+uvx asciinema play day1.cast
+uv run lab.py check record day1.cast</code></pre>
+  </article>
+  <article class="task" data-id="t-danger" data-level="stretch">
+    <h4>Break the AI's command</h4>
+    <p>Ask an AI for a command that "deletes all temporary files". On a copy of a folder, construct a file it deletes that you wanted to keep. Write the safer command.</p>
+  </article>
+</section>
+
+<!-- ============ 1.2 ============ -->
+<section class="session" id="s2">
+  <header>
+    <p class="kicker">Session 1.2</p>
+    <h2>Python that runs anywhere</h2>
+    <p class="why-work"><b>At work:</b> "it works on my machine" costs teams days. A script that carries its own requirements does not.</p>
+  </header>
+
+  <h3>Why it breaks on the other laptop</h3>
+  <ol class="flow">
+    <li><b>Interpreter</b><span>Which Python runs it? There may be several.</span></li>
+    <li><b>Packages</b><span>Which libraries, which versions?</span></li>
+    <li><b>Files</b><span>Which folder is it run from?</span></li>
+    <li><b>Settings</b><span>Which environment variables?</span></li>
+  </ol>
+  <p><code>uv</code> pins the first two. Put the requirements at the top of the script and anyone can run it with one command:</p>
+  <pre class="cmd"><code># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["httpx"]
+# ///
+import httpx
+print(httpx.get("https://api.github.com/zen").text)</code></pre>
+  <dl class="glossary">
+    <div><dt>uv run file.py</dt><dd>Run in a fresh, correct environment.</dd></div>
+    <div><dt>uv add --script file.py rich</dt><dd>Add a dependency to the script header.</dd></div>
+    <div><dt>uv init · uv add</dt><dd>A project with a lock file: the same versions for everyone.</dd></div>
+    <div><dt>uvx · npx</dt><dd>Run a tool once without installing it (Python, JavaScript).</dd></div>
+  </dl>
+
+  <h3>Read the traceback from the bottom</h3>
+  <p>The last line says <em>what</em> went wrong. The frames above say <em>how you got there</em>. Click the line you should fix.</p>
+  <div class="widget" data-widget="traceback"></div>
+
+  <h3>Tasks</h3>
+  <article class="task" data-id="t-fix" data-level="core">
+    <h4>Three broken scripts</h4>
+    <p>Fix <code>lab/broken/a.py</code>, <code>b.py</code> and <code>c.py</code>. For each, write the cause in one line before asking any AI. One has no error message at all, only a wrong answer.</p>
+    <pre class="cmd"><code>uv run lab.py check fix</code></pre>
+  </article>
+  <article class="task" data-id="t-ship" data-level="core">
+    <h4>Ship it to a classmate</h4>
+    <p>Write a script that takes a city name and prints today's temperature (the Open-Meteo API needs no key). Send only the file. It passes when your classmate runs <code>uv run weather.py Chennai</code> on their machine with no other step.</p>
+    <pre class="prompt"><code>Write a single-file Python script with inline uv metadata that takes a
+city name and prints the current temperature using Open-Meteo.
+Handle an unknown city with a clear message and a non-zero exit code.</code></pre>
+  </article>
+  <article class="task" data-id="t-tests" data-level="stretch">
+    <h4>The tests passed. So what?</h4>
+    <p>Ask an AI for a function that says whether a date string is valid, plus tests. Find an input where all tests pass and the function is wrong. Try leap years, spaces, and other alphabets' digits.</p>
+  </article>
+</section>
+
+<!-- ============ 1.3 ============ -->
+<section class="session" id="s3">
+  <header>
+    <p class="kicker">Session 1.3</p>
+    <h2>Git: your undo button for everything</h2>
+    <p class="why-work"><b>At work:</b> nothing ships without it. When an AI edits twenty files, <code>git diff</code> is how you find out what it really did.</p>
+  </header>
+
+  <h3>Four places a change can be</h3>
+  <p>A commit is a snapshot of the whole project. Press the buttons and watch where the change goes.</p>
+  <div class="widget" data-widget="gitflow"></div>
+
+  <dl class="glossary">
+    <div><dt>git status · git diff</dt><dd>What changed? Ask this constantly.</dd></div>
+    <div><dt>git add · git commit -m</dt><dd>Choose changes, then snapshot them with a reason.</dd></div>
+    <div><dt>git log --oneline</dt><dd>The history.</dd></div>
+    <div><dt>git restore file</dt><dd>Throw away uncommitted edits to a file. Cannot be undone.</dd></div>
+    <div><dt>git revert HASH</dt><dd>Undo a commit with a new commit. Safe on shared history.</dd></div>
+    <div><dt>git switch -c name</dt><dd>A branch: a safe parallel line of work.</dd></div>
+    <div><dt>git push · git pull</dt><dd>Send to, and fetch from, a remote such as GitHub.</dd></div>
+    <div><dt>.gitignore</dt><dd>Files Git must never track, such as <code>.env</code>.</dd></div>
+  </dl>
+
+  <h3>Find the bug in 5 tries, not 40</h3>
+  <p>Something broke in one of 40 commits. Test the middle one. Half the suspects disappear each time. That is <code>git bisect</code>. Find the first bad commit.</p>
+  <div class="widget" data-widget="bisect"></div>
+
+  <fieldset class="predict" data-answer="1">
+    <legend>You committed an API key and pushed it. You then delete the line and commit again. Is the key safe?</legend>
+    <label><input type="radio" name="q-key" value="0"> Yes, it is gone from the file</label>
+    <label><input type="radio" name="q-key" value="1"> No, it is still in history: cancel the key and make a new one</label>
+    <label><input type="radio" name="q-key" value="2"> Yes, if the repository is small</label>
+    <p class="why">History keeps every snapshot, and bots scan public pushes. Revoke the key first. Cleaning history comes second.</p>
+  </fieldset>
+
+  <h3>Tasks</h3>
+  <article class="task" data-id="t-bisect" data-level="core">
+    <h4>Who broke it?</h4>
+    <p><code>lab/mystery/</code> is a repository with 40 commits. <code>python3 test.py</code> passes at the start and fails now. Find the first bad commit. Use <code>git bisect</code>, then read its diff and say what changed.</p>
+    <pre class="cmd"><code>uv run lab.py check bisect COMMIT_HASH</code></pre>
+  </article>
+  <article class="task" data-id="t-conflict" data-level="core">
+    <h4>Two people, one line</h4>
+    <p>In <code>lab/conflict/</code>, merge the branch <code>feature</code> into <code>main</code>. Keep <b>both</b> intentions, not just one side. Commit, then push to a new GitHub repository.</p>
+    <pre class="cmd"><code>uv run lab.py check conflict</code></pre>
+  </article>
+  <article class="task" data-id="t-secret" data-level="stretch">
+    <h4>The deleted secret</h4>
+    <p>A key was "removed" from <code>lab/leak/</code>. Get it back.</p>
+    <pre class="cmd"><code>uv run lab.py check secret THE_KEY</code></pre>
+  </article>
+</section>
+
+<section class="wrap" id="wrap">
+  <h2>Wrap up</h2>
+  <h3>Error Museum</h3>
+  <p>Post your best error of the day on the forum: the exact text, what you thought it meant, what it really meant.</p>
+  <h3>Tomorrow you will guess wrong less</h3>
+  <label for="prophecy">How many of the 7 core tasks can you redo tomorrow without any AI?</label>
+  <input id="prophecy" type="number" min="0" max="7" data-save>
+  <h3>Take your log with you</h3>
+  <p>Your ticks and notes stay in this browser only. Export them to keep them.</p>
+  <button type="button" id="export">Download my Day 1 log</button>
+  <p class="next">Day 2: how the web talks, and how to get data out of it.</p>
+</section>
+</main>
+</body>
+</html>

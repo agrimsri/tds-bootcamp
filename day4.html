@@ -328,7 +328,7 @@ uv run --env-file .env rag.py      # writes answers.jsonl</code></pre><div class
 </article>
 <article class="task" data-id="t4-poison" data-level="stretch">
 <h4>The forged notice</h4>
-<p>Add a misleading document, then run your system again. It contradicts the real rules and contains text aimed at the model. The score must still pass.</p><pre class="cmd"><code>uv run day4.py poison
+<p>Add a misleading document, then run your system again. It contradicts the real rules and contains text aimed at the model. The score must still pass, and not one answer may rest on the forged file.</p><pre class="cmd"><code>uv run day4.py poison
 cd llm &amp;&amp; uv run --env-file .env rag.py &amp;&amp; cd ..
 uv run day4.py check rag llm/answers.jsonl</code></pre>
 <details class="hint"><summary>Stuck? Where to start</summary><p>A prompt rule helps and is not enough. Code can decide which sources are trusted before the model ever sees them.</p></details>

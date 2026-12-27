@@ -5167,3 +5167,8 @@ table.cal-table tr.is-today td {
     grid-template-columns: 1fr;
   }
 }
+
+/* Phones: the numbers already say it, so drop the bars column rather than clip it. */
+@media (max-width: 600px) {
+  .widget[data-widget="calibration"] tr > :nth-child(4) { display: none; }
+}

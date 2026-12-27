@@ -1,12 +1,13 @@
-/* TDS Bootcamp — Day 1 Interactive Lab Notebook JS
+/* TDS Bootcamp — Interactive Lab Notebook JS
  * Vanilla JS, zero dependencies, no innerHTML used anywhere.
- * Every feature is guarded so it works cleanly on both index.html and day1.html.
+ * Every feature is guarded so it works cleanly on index.html and day pages.
  */
 
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "tds-bootcamp-day1-state-v1";
+  const PAGE_ID = (document.body && document.body.getAttribute("data-page")) || "day1";
+  const STORAGE_KEY = `tds-bootcamp-${PAGE_ID}-state-v1`;
 
   // ---------------------------------------------------------------------------
   // Tiny DOM + safe storage helpers
@@ -587,8 +588,15 @@
     if (!btn) return;
 
     btn.addEventListener("click", () => {
+      const tasks = Array.from(document.querySelectorAll("article.task"));
+      const totalCoreCount = tasks.filter(
+        (t) => (t.getAttribute("data-level") || "core").toLowerCase() === "core"
+      ).length;
+      const dayMatch = /^day(\d+)$/.exec(PAGE_ID);
+      const dayLabel = dayMatch ? `Day ${dayMatch[1]}` : PAGE_ID;
+
       const lines = [];
-      lines.push("# TDS Bootcamp — Day 1 Lab Log");
+      lines.push(`# TDS Bootcamp — ${dayLabel} Lab Log`);
       lines.push("");
       lines.push(`Exported: ${new Date().toISOString().slice(0, 10)}`);
       lines.push("");
@@ -596,13 +604,12 @@
       const prophecyEl = document.getElementById("prophecy");
       const prophecyVal = prophecyEl && prophecyEl.value !== "" ? prophecyEl.value : "(not answered)";
       lines.push(`## Prophecy`);
-      lines.push(`Tasks I can redo tomorrow without AI: **${prophecyVal} / 7**`);
+      lines.push(`Tasks I can redo tomorrow without AI: **${prophecyVal} / ${totalCoreCount}**`);
       lines.push("");
 
       lines.push("## Tasks");
       lines.push("");
 
-      const tasks = Array.from(document.querySelectorAll("article.task"));
       let doneCore = 0;
       let totalCore = 0;
       tasks.forEach((task, idx) => {
@@ -631,7 +638,7 @@
       const url = URL.createObjectURL(blob);
       const link = el("a", {
         href: url,
-        download: "tds-day1-log.md",
+        download: `tds-${PAGE_ID}-log.md`,
       });
       document.body.appendChild(link);
       link.click();
@@ -647,12 +654,13 @@
     const spans = Array.from(widget.querySelectorAll("span[data-explain]"));
     if (!spans.length) return;
 
+    const title = widget.getAttribute("data-title") || "Command anatomy";
     widget.insertBefore(
-      makeWidgetHeader("Command anatomy", "Hover, focus, or tap a part"),
+      makeWidgetHeader(title, "Hover, focus, or tap a part"),
       widget.firstChild
     );
 
-    const live = makeLive("Select any part of the command to see what role it plays.");
+    const live = makeLive("Select any part to see what role it plays.");
     widget.appendChild(live);
 
     function show(span) {
@@ -1406,6 +1414,893 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 12. Widget: http (pretend request/response explorer)
+  // ---------------------------------------------------------------------------
+  function initHttp(widget) {
+    const idBase = `http-w-${Math.random().toString(36).slice(2, 7)}`;
+    const methodId = `${idBase}-method`;
+    const pathId = `${idBase}-path`;
+    const authId = `${idBase}-auth`;
+
+    const methodSelect = el("select", { id: methodId }, [
+      el("option", { value: "GET", textContent: "GET" }),
+      el("option", { value: "POST", textContent: "POST" }),
+      el("option", { value: "DELETE", textContent: "DELETE" }),
+    ]);
+
+    const pathSelect = el("select", { id: pathId }, [
+      el("option", { value: "/api/books", textContent: "/api/books (list or add)" }),
+      el("option", { value: "/old-catalog", textContent: "/old-catalog (moved)" }),
+      el("option", { value: "/api/profile", textContent: "/api/profile (needs sign-in)" }),
+      el("option", { value: "/api/admin", textContent: "/api/admin (admin only)" }),
+      el("option", { value: "/api/missing", textContent: "/api/missing (unknown)" }),
+      el("option", { value: "/api/burst", textContent: "/api/burst (rate-limited)" }),
+      el("option", { value: "/api/broken", textContent: "/api/broken (server bug)" }),
+    ]);
+
+    const authSelect = el("select", { id: authId }, [
+      el("option", { value: "", textContent: "(none)" }),
+      el("option", { value: "Bearer demo-token", textContent: "Bearer demo-token (user)" }),
+      el("option", { value: "Bearer bad-token", textContent: "Bearer bad-token (invalid)" }),
+    ]);
+
+    const reqPre = el("pre", { className: "http-pre" });
+    const resPre = el("pre", { className: "http-pre" });
+    const statusChip = el("span", { className: "http-status-chip" });
+    const live = makeLive("");
+
+    function simulate(method, path, auth) {
+      const reqLines = [
+        `${method} ${path} HTTP/1.1`,
+        "Host: api.example.com",
+        "Accept: application/json",
+      ];
+      if (auth) reqLines.push(`Authorization: ${auth}`);
+      if (method === "POST") {
+        reqLines.push("Content-Type: application/json", "", '{"title": "Dune", "price": 9.99}');
+      }
+
+      const validUser = auth === "Bearer demo-token";
+      const badAuth = auth === "Bearer bad-token";
+      let status = 200;
+      let reason = "OK";
+      let headers = ["Content-Type: application/json"];
+      let body = {};
+      let note = "";
+
+      if (badAuth) {
+        status = 401;
+        reason = "Unauthorized";
+        headers.push('WWW-Authenticate: Bearer realm="api"');
+        body = { error: "Invalid token" };
+        note = "401 Unauthorized: the server rejected your credentials. Check the Authorization header.";
+      } else if (path === "/old-catalog") {
+        status = 301;
+        reason = "Moved Permanently";
+        headers = ["Location: /api/books", "Content-Type: application/json"];
+        body = { moved_to: "/api/books" };
+        note = "301 Moved Permanently: follow the Location header to the new address.";
+      } else if (path === "/api/missing") {
+        status = 404;
+        reason = "Not Found";
+        body = { error: "No resource at /api/missing" };
+        note = "404 Not Found: check the path spelling.";
+      } else if (path === "/api/burst") {
+        status = 429;
+        reason = "Too Many Requests";
+        headers.push("Retry-After: 5");
+        body = { error: "Rate limit exceeded", retry_after: 5 };
+        note = "429 Too Many Requests: slow down and wait at least Retry-After seconds before retrying.";
+      } else if (path === "/api/broken") {
+        status = 500;
+        reason = "Internal Server Error";
+        body = { error: "Unexpected server failure" };
+        note = "500 Internal Server Error: the problem is on the server side, not your request.";
+      } else if (path === "/api/profile") {
+        if (!validUser) {
+          status = 401;
+          reason = "Unauthorized";
+          headers.push('WWW-Authenticate: Bearer realm="api"');
+          body = { error: "Sign in required" };
+          note = "401 Unauthorized: pick Bearer demo-token to send valid credentials.";
+        } else {
+          status = 200;
+          reason = "OK";
+          body = { user: "asha", role: "student" };
+          note = "200 OK: your Authorization header proved who you are.";
+        }
+      } else if (path === "/api/admin") {
+        if (!validUser) {
+          status = 401;
+          reason = "Unauthorized";
+          headers.push('WWW-Authenticate: Bearer realm="api"');
+          body = { error: "Sign in required" };
+          note = "401 Unauthorized: sign in first (then try again to see 403).";
+        } else {
+          status = 403;
+          reason = "Forbidden";
+          body = { error: "Admin role required" };
+          note = "403 Forbidden: the server knows you (asha), but you are not allowed to view /api/admin.";
+        }
+      } else if (path === "/api/books") {
+        if (method === "POST") {
+          status = 201;
+          reason = "Created";
+          headers.push("Location: /api/books/3");
+          body = { id: 3, title: "Dune", price: 9.99 };
+          note = "201 Created: POST succeeded and made a new book record.";
+        } else if (method === "DELETE") {
+          if (!validUser) {
+            status = 401;
+            reason = "Unauthorized";
+            body = { error: "Sign in required to delete" };
+            note = "401 Unauthorized: DELETE needs credentials.";
+          } else {
+            status = 403;
+            reason = "Forbidden";
+            body = { error: "Only librarians may delete books" };
+            note = "403 Forbidden: valid user, insufficient permission.";
+          }
+        } else {
+          status = 200;
+          reason = "OK";
+          body = { items: [{ id: 1, title: "Dune" }, { id: 2, title: "Emma" }] };
+          note = "200 OK: standard success response with JSON data.";
+        }
+      }
+
+      const resLines = [
+        `HTTP/1.1 ${status} ${reason}`,
+        ...headers,
+        "",
+        JSON.stringify(body, null, 2),
+      ];
+
+      return { reqText: reqLines.join("\n"), resText: resLines.join("\n"), status, reason, note };
+    }
+
+    function render() {
+      const out = simulate(methodSelect.value, pathSelect.value, authSelect.value);
+      reqPre.textContent = out.reqText;
+      resPre.textContent = out.resText;
+      statusChip.textContent = `${out.status} ${out.reason}`;
+      statusChip.className = "http-status-chip";
+      if (out.status >= 200 && out.status < 300) statusChip.classList.add("is-2xx");
+      else if (out.status >= 300 && out.status < 400) statusChip.classList.add("is-3xx");
+      else if (out.status >= 400 && out.status < 500) statusChip.classList.add("is-4xx");
+      else statusChip.classList.add("is-5xx");
+      const tone = out.status < 300 ? "ok" : out.status >= 400 ? "bad" : "";
+      setLive(live, out.note, tone);
+    }
+
+    methodSelect.addEventListener("change", render);
+    pathSelect.addEventListener("change", render);
+    authSelect.addEventListener("change", render);
+
+    widget.appendChild(makeWidgetHeader("HTTP conversation simulator", "Try different methods, paths, and auth"));
+    widget.appendChild(
+      el("div", { className: "http-controls" }, [
+        el("label", { for: methodId, className: "widget-field" }, [el("span", { textContent: "Method" }), methodSelect]),
+        el("label", { for: pathId, className: "widget-field" }, [el("span", { textContent: "Path" }), pathSelect]),
+        el("label", { for: authId, className: "widget-field" }, [el("span", { textContent: "Authorization" }), authSelect]),
+      ])
+    );
+    widget.appendChild(
+      el("div", { className: "http-panels" }, [
+        el("div", { className: "http-panel" }, [
+          el("div", { className: "http-panel-head" }, [el("span", { textContent: "Request" })]),
+          reqPre,
+        ]),
+        el("div", { className: "http-panel" }, [
+          el("div", { className: "http-panel-head" }, [el("span", { textContent: "Response" }), statusChip]),
+          resPre,
+        ]),
+      ])
+    );
+    widget.appendChild(live);
+    render();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 13. Widget: selectors (detached DOM matching, visible source tree)
+  // ---------------------------------------------------------------------------
+  function initSelectors(widget) {
+    const TREE = {
+      tag: "section",
+      attrs: { class: "catalog" },
+      children: [
+        {
+          tag: "ul",
+          attrs: { id: "books" },
+          children: [
+            {
+              tag: "li",
+              attrs: { class: "book sale" },
+              children: [
+                { tag: "a", attrs: { href: "/b/1" }, text: "Dune" },
+                " ",
+                { tag: "span", attrs: { class: "price" }, text: "£9.99" },
+              ],
+            },
+            {
+              tag: "li",
+              attrs: { class: "book" },
+              children: [
+                { tag: "a", attrs: { href: "/b/2" }, text: "Emma" },
+                " ",
+                { tag: "span", attrs: { class: "price" }, text: "£5.50" },
+              ],
+            },
+            {
+              tag: "li",
+              attrs: { class: "book sale" },
+              children: [
+                { tag: "a", attrs: { href: "/b/3" }, text: "Foundation" },
+                " ",
+                { tag: "span", attrs: { class: "price" }, text: "£8.20" },
+              ],
+            },
+            {
+              tag: "li",
+              attrs: { class: "book out" },
+              children: [
+                { tag: "a", attrs: { href: "/b/4" }, text: "Beloved" },
+                " ",
+                { tag: "span", attrs: { class: "price" }, text: "£7.00" },
+              ],
+            },
+            {
+              tag: "li",
+              attrs: { class: "book" },
+              children: [
+                { tag: "a", attrs: { href: "/b/5" }, text: "Gitanjali" },
+                " ",
+                { tag: "span", attrs: { class: "price" }, text: "£6.40" },
+              ],
+            },
+          ],
+        },
+        {
+          tag: "p",
+          attrs: { class: "note" },
+          children: [
+            "Prices include tax. ",
+            { tag: "a", attrs: { href: "/help" }, text: "Shipping info" },
+          ],
+        },
+      ],
+    };
+
+    // Build a detached sample DOM strictly with el(); never attach it to document.
+    const offscreenRoot = el("div", null, []);
+    const lineEntries = [];
+    const nodeToLines = new Map();
+
+    function formatAttrs(attrs) {
+      if (!attrs) return "";
+      return Object.entries(attrs)
+        .map(([k, v]) => ` ${k}="${v}"`)
+        .join("");
+    }
+
+    function inlineText(spec) {
+      if (typeof spec === "string") return spec;
+      const open = `<${spec.tag}${formatAttrs(spec.attrs)}>`;
+      const close = `</${spec.tag}>`;
+      if (spec.text !== undefined) return `${open}${spec.text}${close}`;
+      const inner = (spec.children || []).map(inlineText).join("");
+      return `${open}${inner}${close}`;
+    }
+
+    function buildSample(spec, parentDom, depth) {
+      if (typeof spec === "string") {
+        parentDom.appendChild(document.createTextNode(spec));
+        return;
+      }
+      const domNode = el(spec.tag, spec.attrs || null, []);
+      parentDom.appendChild(domNode);
+
+      const indent = "  ".repeat(depth);
+      const isInlineRow = spec.tag === "li" || spec.tag === "p";
+      if (isInlineRow) {
+        const lineNodes = [];
+        const lineEl = el("div", { className: "sel-line" });
+        lineEl.appendChild(document.createTextNode(indent));
+
+        // Build children into domNode AND create matching highlightable inline tokens.
+        const openTag = el("span", {
+          className: "sel-tag",
+          textContent: `<${spec.tag}${formatAttrs(spec.attrs)}>`,
+        });
+        lineEl.appendChild(openTag);
+        (spec.children || []).forEach((ch) => {
+          if (typeof ch === "string") {
+            domNode.appendChild(document.createTextNode(ch));
+            lineEl.appendChild(document.createTextNode(ch));
+          } else {
+            const chDom = el(ch.tag, ch.attrs || null, ch.text !== undefined ? [ch.text] : []);
+            domNode.appendChild(chDom);
+            const tok = el("span", { className: "sel-token", textContent: inlineText(ch) });
+            nodeToLines.set(chDom, [tok]);
+            lineNodes.push(tok);
+            lineEl.appendChild(tok);
+          }
+        });
+        lineEl.appendChild(el("span", { className: "sel-tag", textContent: `</${spec.tag}>` }));
+        nodeToLines.set(domNode, [lineEl]);
+        lineEntries.push(lineEl, ...lineNodes);
+        sourceBox.appendChild(lineEl);
+      } else {
+        const openLine = el("div", {
+          className: "sel-line",
+          textContent: `${indent}<${spec.tag}${formatAttrs(spec.attrs)}>`,
+        });
+        sourceBox.appendChild(openLine);
+        const refs = [openLine];
+        (spec.children || []).forEach((ch) => buildSample(ch, domNode, depth + 1));
+        const closeLine = el("div", {
+          className: "sel-line",
+          textContent: `${indent}</${spec.tag}>`,
+        });
+        sourceBox.appendChild(closeLine);
+        refs.push(closeLine);
+        nodeToLines.set(domNode, refs);
+        lineEntries.push(openLine, closeLine);
+      }
+    }
+
+    const inputId = `sel-w-${Math.random().toString(36).slice(2, 7)}`;
+    const input = el("input", {
+      type: "text",
+      id: inputId,
+      className: "sel-input",
+      placeholder: "Type a CSS selector, e.g. li.book.sale",
+      spellcheck: "false",
+      autocomplete: "off",
+    });
+    input.value = "li.book.sale";
+
+    const EXAMPLES = [
+      "li.book.sale",
+      "li:not(.sale)",
+      "#books .price",
+      "a[href]",
+      "ul#books li a",
+      "li.out",
+    ];
+
+    const exampleRow = el("div", { className: "sel-examples", role: "group", "aria-label": "Example selectors" });
+    EXAMPLES.forEach((sel) => {
+      const btn = el("button", {
+        type: "button",
+        className: "btn-secondary sel-chip",
+        textContent: sel,
+      });
+      btn.addEventListener("click", () => {
+        input.value = sel;
+        evaluate();
+        input.focus();
+      });
+      exampleRow.appendChild(btn);
+    });
+
+    const sourceBox = el("div", { className: "sel-source", role: "region", "aria-label": "Sample HTML source" });
+    buildSample(TREE, offscreenRoot, 0);
+
+    const live = makeLive("");
+
+    function evaluate() {
+      lineEntries.forEach((node) => node.classList.remove("is-match"));
+      const raw = input.value.trim();
+      if (!raw) {
+        setLive(live, "Enter a CSS selector or click an example above.");
+        return;
+      }
+      let matches;
+      try {
+        matches = offscreenRoot.querySelectorAll(raw);
+      } catch (_err) {
+        setLive(live, `Invalid selector "${raw}". Check brackets, quotes, and punctuation.`, "bad");
+        return;
+      }
+      const matchedArr = Array.from(matches);
+      matchedArr.forEach((m) => {
+        const mapped = nodeToLines.get(m);
+        if (mapped) mapped.forEach((targetEl) => targetEl.classList.add("is-match"));
+      });
+      if (matchedArr.length === 0) {
+        setLive(live, `0 matches for "${raw}".`);
+      } else {
+        const preview = matchedArr
+          .slice(0, 4)
+          .map((m) => m.textContent.trim().replace(/\s+/g, " "))
+          .map((s) => (s.length > 24 ? s.slice(0, 24) + "…" : s))
+          .join(" | ");
+        const suffix = matchedArr.length > 4 ? ` (+${matchedArr.length - 4} more)` : "";
+        setLive(
+          live,
+          `${matchedArr.length} match${matchedArr.length === 1 ? "" : "es"} for "${raw}": ${preview}${suffix}`,
+          "ok"
+        );
+      }
+    }
+
+    input.addEventListener("input", evaluate);
+
+    widget.appendChild(makeWidgetHeader("CSS selector playground", "Matches against sample HTML only"));
+    widget.appendChild(
+      el("div", { className: "sel-bar" }, [
+        el("label", { for: inputId, className: "sr-only", textContent: "CSS selector" }),
+        input,
+      ])
+    );
+    widget.appendChild(exampleRow);
+    widget.appendChild(sourceBox);
+    widget.appendChild(live);
+    evaluate();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 14. Widget: encoding (UTF-8 bytes vs Windows-1252 mojibake)
+  // ---------------------------------------------------------------------------
+  function initEncoding(widget) {
+    const encoder = new TextEncoder();
+    const utf8Decoder = new TextDecoder("utf-8");
+    let win1252Decoder = null;
+    try {
+      win1252Decoder = new TextDecoder("windows-1252");
+    } catch (_err) {
+      win1252Decoder = null;
+    }
+
+    const inputId = `enc-w-${Math.random().toString(36).slice(2, 7)}`;
+    const input = el("input", {
+      type: "text",
+      id: inputId,
+      className: "enc-input",
+      value: "José Müller ₹500",
+    });
+    input.value = "José Müller ₹500";
+
+    const bytesBox = el("div", { className: "enc-bytes" });
+    const badBox = el("div", { className: "enc-readout-val" });
+    const goodBox = el("div", { className: "enc-readout-val" });
+    const live = makeLive("");
+
+    function render() {
+      const text = input.value;
+      const bytes = encoder.encode(text);
+      const hex = Array.from(bytes, (b) => b.toString(16).toUpperCase().padStart(2, "0"));
+      bytesBox.textContent = hex.length ? hex.join(" ") : "(no bytes)";
+
+      const decodedBad = win1252Decoder ? win1252Decoder.decode(bytes) : "(windows-1252 unavailable)";
+      const decodedGood = utf8Decoder.decode(bytes);
+      badBox.textContent = decodedBad || "(empty)";
+      goodBox.textContent = decodedGood || "(empty)";
+
+      const charCount = Array.from(text).length;
+      const differs = decodedBad !== decodedGood;
+      setLive(
+        live,
+        differs
+          ? `${charCount} character(s) stored as ${bytes.length} UTF-8 bytes. Reading them as Windows-1252 turns non-ASCII bytes into mojibake.`
+          : `${charCount} character(s) stored as ${bytes.length} ASCII byte(s). Both encodings agree on plain ASCII.`,
+        differs ? "bad" : "ok"
+      );
+    }
+
+    input.addEventListener("input", render);
+
+    const presets = ["José Müller ₹500", "François · Zürich", "Rādhā · Mysūru", "Hello 123"];
+    const presetRow = el("div", { className: "enc-presets" });
+    presets.forEach((sample) => {
+      const btn = el("button", {
+        type: "button",
+        className: "btn-secondary sel-chip",
+        textContent: sample,
+      });
+      btn.addEventListener("click", () => {
+        input.value = sample;
+        render();
+        input.focus();
+      });
+      presetRow.appendChild(btn);
+    });
+
+    widget.appendChild(makeWidgetHeader("Bytes and mojibake", "UTF-8 bytes read with the right vs wrong rule"));
+    widget.appendChild(
+      el("div", { className: "enc-input-wrap" }, [
+        el("label", { for: inputId, className: "widget-field-label", textContent: "Type text" }),
+        input,
+      ])
+    );
+    widget.appendChild(presetRow);
+    widget.appendChild(
+      el("div", { className: "enc-card enc-bytes-card" }, [
+        el("small", { textContent: "UTF-8 bytes (hex)" }),
+        bytesBox,
+      ])
+    );
+    widget.appendChild(
+      el("div", { className: "enc-compare" }, [
+        el("div", { className: "enc-card is-wrong" }, [
+          el("small", { textContent: "Read as Windows-1252 (wrong — mojibake)" }),
+          badBox,
+        ]),
+        el("div", { className: "enc-card is-right" }, [
+          el("small", { textContent: "Read as UTF-8 (correct)" }),
+          goodBox,
+        ]),
+      ])
+    );
+    widget.appendChild(live);
+    render();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 15. Widget: joins (INNER / LEFT / FULL with missing + duplicate keys)
+  // ---------------------------------------------------------------------------
+  function initJoins(widget) {
+    const ORDERS = [
+      { order_id: 101, cust_id: 1, amount: "₹400" },
+      { order_id: 102, cust_id: 2, amount: "₹650" },
+      { order_id: 103, cust_id: 1, amount: "₹250" },
+      { order_id: 104, cust_id: 99, amount: "₹500" },
+    ];
+    const CUSTOMERS = [
+      { cust_id: 1, name: "Asha", city: "Kochi" },
+      { cust_id: 2, name: "Ravi", city: "Pune" },
+      { cust_id: 2, name: "Ravi", city: "Mumbai" },
+      { cust_id: 3, name: "Meena", city: "Chennai" },
+    ];
+
+    let mode = "inner";
+
+    function computeJoin(kind) {
+      const rows = [];
+      const matchedCustIdx = new Set();
+
+      ORDERS.forEach((ord) => {
+        const matches = [];
+        CUSTOMERS.forEach((cust, cIdx) => {
+          if (cust.cust_id === ord.cust_id) {
+            matches.push({ cust, cIdx });
+          }
+        });
+        if (matches.length > 0) {
+          matches.forEach(({ cust, cIdx }) => {
+            matchedCustIdx.add(cIdx);
+            rows.push({
+              order_id: String(ord.order_id),
+              cust_id: String(ord.cust_id),
+              amount: ord.amount,
+              name: cust.name,
+              city: cust.city,
+              dup: matches.length > 1,
+              missing: false,
+            });
+          });
+        } else if (kind === "left" || kind === "full") {
+          rows.push({
+            order_id: String(ord.order_id),
+            cust_id: String(ord.cust_id),
+            amount: ord.amount,
+            name: null,
+            city: null,
+            dup: false,
+            missing: true,
+          });
+        }
+      });
+
+      if (kind === "full") {
+        CUSTOMERS.forEach((cust, cIdx) => {
+          if (!matchedCustIdx.has(cIdx)) {
+            rows.push({
+              order_id: null,
+              cust_id: String(cust.cust_id),
+              amount: null,
+              name: cust.name,
+              city: cust.city,
+              dup: false,
+              missing: true,
+            });
+          }
+        });
+      }
+      return rows;
+    }
+
+    function miniTable(caption, cols, rows, markFn) {
+      const thead = el("thead", null, [
+        el("tr", null, cols.map((c) => el("th", { textContent: c }))),
+      ]);
+      const tbody = el(
+        "tbody",
+        null,
+        rows.map((r) => {
+          const cls = markFn ? markFn(r) : "";
+          return el(
+            "tr",
+            { className: cls || false },
+            cols.map((c) => {
+              const val = r[c];
+              if (val === null) return el("td", { className: "join-null", textContent: "NULL" });
+              return el("td", { textContent: String(val) });
+            })
+          );
+        })
+      );
+      return el("div", { className: "join-table-wrap" }, [
+        el("table", { className: "join-table" }, [
+          el("caption", { textContent: caption }),
+          thead,
+          tbody,
+        ]),
+      ]);
+    }
+
+    const modeRow = el("div", { className: "join-modes", role: "group", "aria-label": "Join type" });
+    const buttons = ["inner", "left", "full"].map((kind) => {
+      const btn = el("button", {
+        type: "button",
+        className: "pipe-btn",
+        "aria-pressed": String(kind === mode),
+        textContent: `${kind.toUpperCase()} JOIN`,
+      });
+      btn.addEventListener("click", () => {
+        mode = kind;
+        render();
+      });
+      modeRow.appendChild(btn);
+      return { kind, btn };
+    });
+
+    const resultSlot = el("div");
+    const countChip = el("span", { className: "join-count" });
+    const live = makeLive("");
+
+    function render() {
+      buttons.forEach(({ kind, btn }) => {
+        btn.setAttribute("aria-pressed", String(kind === mode));
+      });
+      const joined = computeJoin(mode);
+      countChip.textContent = `${joined.length} result rows (from ${ORDERS.length} orders)`;
+      resultSlot.textContent = "";
+      resultSlot.appendChild(
+        miniTable(
+          `Result: ${mode.toUpperCase()} JOIN ON orders.cust_id = customers.cust_id`,
+          ["order_id", "cust_id", "amount", "name", "city"],
+          joined,
+          (r) => (r.dup ? "is-dup" : r.missing ? "is-missing" : "")
+        )
+      );
+
+      if (mode === "inner") {
+        setLive(
+          live,
+          `4 rows: order 104 (missing customer 99) and customer 3 (Meena) disappeared, while order 102 duplicated because cust_id 2 appears twice in customers.`,
+          "bad"
+        );
+      } else if (mode === "left") {
+        setLive(
+          live,
+          `5 rows: all 4 orders are kept (order 104 gets NULL customer fields), customer 3 is omitted, and order 102 still duplicated to 2 rows because of cust_id 2.`
+        );
+      } else {
+        setLive(
+          live,
+          `6 rows: unmatched rows from BOTH sides stay with NULLs (order 104 and customer 3), and duplicate key cust_id 2 still multiplies order 102.`,
+          "ok"
+        );
+      }
+    }
+
+    widget.appendChild(makeWidgetHeader("SQL join explorer", "Watch missing and duplicate keys"));
+    widget.appendChild(
+      el("div", { className: "join-inputs" }, [
+        miniTable("orders (4 rows)", ["order_id", "cust_id", "amount"], ORDERS, (r) =>
+          r.cust_id === 99 ? "is-missing" : r.cust_id === 2 ? "is-dup" : ""
+        ),
+        miniTable("customers (4 rows)", ["cust_id", "name", "city"], CUSTOMERS, (r) =>
+          r.cust_id === 3 ? "is-missing" : r.cust_id === 2 ? "is-dup" : ""
+        ),
+      ])
+    );
+    widget.appendChild(el("div", { className: "join-controls" }, [modeRow, countChip]));
+    widget.appendChild(resultSlot);
+    widget.appendChild(live);
+    render();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 16. Widget: axis (truncated y-axis SVG bar chart)
+  // ---------------------------------------------------------------------------
+  function initAxis(widget) {
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    function svgEl(tag, attrs) {
+      const node = document.createElementNS(SVG_NS, tag);
+      if (attrs) {
+        for (const [k, v] of Object.entries(attrs)) {
+          node.setAttribute(k, String(v));
+        }
+      }
+      return node;
+    }
+
+    const DATA = [
+      { label: "North", value: 96 },
+      { label: "South", value: 98 },
+      { label: "West", value: 100 },
+    ];
+    const Y_MAX = 104;
+    const trueRatio = 100 / 96;
+
+    const sliderId = `axis-w-${Math.random().toString(36).slice(2, 7)}`;
+    const slider = el("input", {
+      type: "range",
+      id: sliderId,
+      className: "axis-slider",
+      min: "0",
+      max: "95",
+      step: "1",
+      value: "0",
+    });
+    const yStartLabel = el("span", { className: "axis-val", textContent: "0" });
+    const resetBtn = el("button", {
+      type: "button",
+      className: "btn-secondary sel-chip",
+      textContent: "Reset to 0",
+    });
+
+    const trueStat = el("strong", { textContent: `${trueRatio.toFixed(2)}×` });
+    const visualStat = el("strong", { textContent: `${trueRatio.toFixed(2)}×` });
+    const chartWrap = el("div", { className: "axis-chart-wrap" });
+    const live = makeLive("");
+
+    function render() {
+      const yMin = Number(slider.value);
+      yStartLabel.textContent = String(yMin);
+
+      const minVisual = Math.max(0.01, DATA[0].value - yMin);
+      const maxVisual = DATA[2].value - yMin;
+      const visualRatio = maxVisual / minVisual;
+
+      visualStat.textContent = `${visualRatio.toFixed(2)}×`;
+
+      const W = 420;
+      const H = 220;
+      const padL = 48;
+      const padR = 20;
+      const padT = 22;
+      const padB = 34;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      const svg = svgEl("svg", {
+        viewBox: `0 0 ${W} ${H}`,
+        class: "axis-svg",
+        role: "img",
+        "aria-label": `Bar chart of North 96, South 98, West 100 with y-axis starting at ${yMin}`,
+      });
+
+      const ticks = 4;
+      for (let i = 0; i <= ticks; i += 1) {
+        const val = yMin + ((Y_MAX - yMin) * i) / ticks;
+        const y = padT + plotH - (plotH * i) / ticks;
+        svg.appendChild(
+          svgEl("line", {
+            x1: padL,
+            x2: W - padR,
+            y1: y,
+            y2: y,
+            class: i === 0 ? "axis-baseline" : "axis-grid",
+          })
+        );
+        const tickText = svgEl("text", {
+          x: padL - 8,
+          y: y + 4,
+          "text-anchor": "end",
+          class: "axis-tick",
+        });
+        tickText.textContent = Number.isInteger(val) ? String(val) : val.toFixed(1);
+        svg.appendChild(tickText);
+      }
+
+      svg.appendChild(
+        svgEl("line", {
+          x1: padL,
+          x2: padL,
+          y1: padT,
+          y2: padT + plotH,
+          class: "axis-baseline",
+        })
+      );
+
+      const slotW = plotW / DATA.length;
+      const barW = slotW * 0.56;
+      DATA.forEach((d, idx) => {
+        const frac = (d.value - yMin) / (Y_MAX - yMin);
+        const barH = Math.max(0, frac * plotH);
+        const x = padL + idx * slotW + (slotW - barW) / 2;
+        const y = padT + plotH - barH;
+        svg.appendChild(
+          svgEl("rect", {
+            x,
+            y,
+            width: barW,
+            height: barH,
+            rx: 3,
+            class: idx === DATA.length - 1 ? "axis-bar is-top" : "axis-bar",
+          })
+        );
+        const valLabel = svgEl("text", {
+          x: x + barW / 2,
+          y: y - 6,
+          "text-anchor": "middle",
+          class: "axis-bar-val",
+        });
+        valLabel.textContent = String(d.value);
+        svg.appendChild(valLabel);
+
+        const catLabel = svgEl("text", {
+          x: x + barW / 2,
+          y: padT + plotH + 20,
+          "text-anchor": "middle",
+          class: "axis-cat",
+        });
+        catLabel.textContent = d.label;
+        svg.appendChild(catLabel);
+      });
+
+      chartWrap.textContent = "";
+      chartWrap.appendChild(svg);
+
+      if (yMin === 0) {
+        setLive(
+          live,
+          "Honest axis: bars start at 0, so the visual ratio matches the true ratio (1.04×).",
+          "ok"
+        );
+      } else {
+        setLive(
+          live,
+          `Misleading axis: starting at ${yMin} makes West look ${visualRatio.toFixed(2)}× taller than North, even though the true ratio is only ${trueRatio.toFixed(2)}× (4% higher).`,
+          "bad"
+        );
+      }
+    }
+
+    slider.addEventListener("input", render);
+    resetBtn.addEventListener("click", () => {
+      slider.value = "0";
+      render();
+      slider.focus();
+    });
+
+    widget.appendChild(makeWidgetHeader("Y-axis honesty slider", "Compare true vs visual bar heights"));
+    widget.appendChild(
+      el("div", { className: "axis-controls" }, [
+        el("label", { for: sliderId, className: "axis-slider-label" }, [
+          el("span", { textContent: "Y-axis starts at: " }),
+          yStartLabel,
+        ]),
+        slider,
+        resetBtn,
+      ])
+    );
+    widget.appendChild(
+      el("div", { className: "axis-stats" }, [
+        el("div", { className: "axis-stat" }, [el("small", { textContent: "True ratio (West / North)" }), trueStat]),
+        el("div", { className: "axis-stat" }, [el("small", { textContent: "Visual bar ratio" }), visualStat]),
+      ])
+    );
+    widget.appendChild(chartWrap);
+    widget.appendChild(live);
+    render();
+  }
+
+  // ---------------------------------------------------------------------------
   // Boot everything safely
   // ---------------------------------------------------------------------------
   function initWidgets() {
@@ -1416,6 +2311,11 @@
       traceback: initTraceback,
       gitflow: initGitflow,
       bisect: initBisect,
+      http: initHttp,
+      selectors: initSelectors,
+      encoding: initEncoding,
+      joins: initJoins,
+      axis: initAxis,
     };
     document.querySelectorAll(".widget[data-widget]").forEach((node) => {
       const kind = node.getAttribute("data-widget");

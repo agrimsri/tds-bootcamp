@@ -86,61 +86,178 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 1. Sticky top nav active-section highlight
+  // 1. Rail scrollspy (nested anchors) + fallback topbar nav highlight
   // ---------------------------------------------------------------------------
   function initNavHighlight() {
-    const navLinks = Array.from(document.querySelectorAll('.topbar nav a[href^="#"]'));
+    const rail = document.getElementById("rail");
+    const navLinks = Array.from(
+      document.querySelectorAll('.rail a[href^="#"], .topbar nav a[href^="#"]')
+    );
     if (!navLinks.length) return;
 
     const pairs = navLinks
       .map((link) => {
-        const id = link.getAttribute("href").slice(1);
-        const section = document.getElementById(id);
-        return section ? { link, section } : null;
+        const href = link.getAttribute("href");
+        if (!href || href.length < 2) return null;
+        const target = document.getElementById(href.slice(1));
+        return target ? { link, target } : null;
       })
       .filter(Boolean);
 
     if (!pairs.length) return;
 
+    function clearParentFlags() {
+      if (!rail) return;
+      rail.querySelectorAll("li.has-active-child").forEach((li) => {
+        li.classList.remove("has-active-child");
+      });
+    }
+
+    let currentActive = null;
+
     function setActive(activeLink) {
+      if (activeLink === currentActive) return;
+      currentActive = activeLink;
+      clearParentFlags();
+
       for (const { link } of pairs) {
         const active = link === activeLink;
         link.classList.toggle("is-active", active);
         if (active) {
           link.setAttribute("aria-current", "location");
+          if (rail && rail.contains(link)) {
+            let parentLi = link.parentElement ? link.parentElement.parentElement : null;
+            while (parentLi && rail.contains(parentLi)) {
+              if (parentLi.tagName === "LI") {
+                parentLi.classList.add("has-active-child");
+              }
+              parentLi = parentLi.parentElement;
+            }
+            // Keep active link visible inside the scrollable rail without moving window scroll.
+            if (rail.scrollHeight > rail.clientHeight) {
+              const linkTop = link.offsetTop;
+              const linkBottom = linkTop + link.offsetHeight;
+              if (linkTop < rail.scrollTop + 24) {
+                rail.scrollTop = Math.max(0, linkTop - 24);
+              } else if (linkBottom > rail.scrollTop + rail.clientHeight - 24) {
+                rail.scrollTop = linkBottom - rail.clientHeight + 24;
+              }
+            }
+          }
         } else {
           link.removeAttribute("aria-current");
         }
       }
     }
 
-    if ("IntersectionObserver" in window) {
-      const visible = new Set();
-      const observer = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            if (entry.isIntersecting) visible.add(entry.target);
-            else visible.delete(entry.target);
-          }
-          const match = pairs.find((p) => visible.has(p.section));
-          if (match) setActive(match.link);
-        },
-        { rootMargin: "-20% 0px -65% 0px", threshold: 0 }
-      );
-      for (const { section } of pairs) observer.observe(section);
+    function getTargetTop(node) {
+      return node.getBoundingClientRect().top + window.scrollY;
     }
 
-    // Also update cleanly when scrolling near the bottom or clicking nav links.
-    function onScroll() {
-      const scrollY = window.scrollY + 130;
-      let current = pairs[0];
-      for (const p of pairs) {
-        if (p.section.offsetTop <= scrollY) current = p;
+    let ticking = false;
+    function updateActive() {
+      ticking = false;
+      const offset = 140;
+      const scrollPos = window.scrollY + offset;
+      const atBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+
+      if (atBottom) {
+        setActive(pairs[pairs.length - 1].link);
+        return;
       }
-      setActive(current.link);
+
+      let activePair = pairs[0];
+      let bestTop = -Infinity;
+      for (const p of pairs) {
+        const top = getTargetTop(p.target);
+        if (top <= scrollPos && top >= bestTop) {
+          bestTop = top;
+          activePair = p;
+        }
+      }
+      setActive(activePair.link);
     }
+
+    function onScroll() {
+      if (!ticking) {
+        ticking = true;
+        window.requestAnimationFrame(updateActive);
+      }
+    }
+
+    pairs.forEach(({ link }) => {
+      link.addEventListener("click", () => {
+        setActive(link);
+      });
+    });
+
     window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
+    window.addEventListener("resize", onScroll, { passive: true });
+    updateActive();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 1b. Mobile rail drawer toggle (<900px)
+  // ---------------------------------------------------------------------------
+  function initRailDrawer() {
+    const toggle = document.querySelector(".rail-toggle");
+    const rail = document.getElementById("rail");
+    if (!toggle || !rail) return;
+
+    const backdrop = el("div", { className: "rail-backdrop", "aria-hidden": "true" });
+    document.body.appendChild(backdrop);
+
+    const mq = window.matchMedia("(max-width: 899px)");
+
+    function isOpen() {
+      return rail.classList.contains("is-open");
+    }
+
+    function setOpen(open, returnFocus) {
+      const next = Boolean(open && mq.matches);
+      rail.classList.toggle("is-open", next);
+      backdrop.classList.toggle("is-open", next);
+      document.body.classList.toggle("is-rail-open", next);
+      toggle.setAttribute("aria-expanded", String(next));
+      if (!next && returnFocus) {
+        toggle.focus();
+      }
+    }
+
+    toggle.addEventListener("click", () => {
+      setOpen(!isOpen(), false);
+    });
+
+    backdrop.addEventListener("click", () => {
+      setOpen(false, true);
+    });
+
+    rail.addEventListener("click", (e) => {
+      const link = e.target.closest('a[href^="#"]');
+      if (link && mq.matches) {
+        setOpen(false, false);
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && isOpen()) {
+        e.preventDefault();
+        setOpen(false, true);
+      }
+    });
+
+    function onMediaChange() {
+      if (!mq.matches && isOpen()) {
+        setOpen(false, false);
+      }
+    }
+
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", onMediaChange);
+    } else if (typeof mq.addListener === "function") {
+      mq.addListener(onMediaChange);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -174,38 +291,59 @@
   }
 
   function initCopyButtons() {
-    const blocks = document.querySelectorAll("pre.cmd, pre.prompt");
+    const blocks = document.querySelectorAll("pre.cmd, pre.prompt, pre.out");
     blocks.forEach((pre) => {
+      if (pre.parentElement && pre.parentElement.classList.contains("code-block")) return;
       const code = pre.querySelector("code");
       if (!code) return;
-      const btn = el("button", {
-        type: "button",
-        className: "copy-btn",
-        "aria-label": pre.classList.contains("prompt") ? "Copy AI prompt" : "Copy command",
-        textContent: "Copy",
-      });
-      let resetTimer = null;
-      btn.addEventListener("click", () => {
-        copyText(code.textContent.trim()).then(
-          () => {
-            btn.textContent = "Copied";
-            btn.classList.add("is-copied");
-            if (resetTimer) clearTimeout(resetTimer);
-            resetTimer = setTimeout(() => {
-              btn.textContent = "Copy";
-              btn.classList.remove("is-copied");
-            }, 1800);
-          },
-          () => {
-            btn.textContent = "Select text";
-            if (resetTimer) clearTimeout(resetTimer);
-            resetTimer = setTimeout(() => {
-              btn.textContent = "Copy";
-            }, 1800);
-          }
-        );
-      });
-      pre.appendChild(btn);
+
+      const isPrompt = pre.classList.contains("prompt");
+      const isOut = pre.classList.contains("out");
+      const kind = isPrompt ? "prompt" : isOut ? "out" : "cmd";
+      const labelText = pre.dataset.label ? pre.dataset.label : isPrompt
+        ? "AI prompt · adapt it"
+        : isOut
+          ? "Expected output"
+          : "Command";
+
+      const headChildren = [el("span", { className: "code-block-label", textContent: labelText })];
+
+      if (!isOut) {
+        const btn = el("button", {
+          type: "button",
+          className: "copy-btn",
+          "aria-label": isPrompt ? "Copy AI prompt" : "Copy command",
+          textContent: "Copy",
+        });
+        let resetTimer = null;
+        btn.addEventListener("click", () => {
+          copyText(code.textContent.trim()).then(
+            () => {
+              btn.textContent = "Copied";
+              btn.classList.add("is-copied");
+              if (resetTimer) clearTimeout(resetTimer);
+              resetTimer = setTimeout(() => {
+                btn.textContent = "Copy";
+                btn.classList.remove("is-copied");
+              }, 1800);
+            },
+            () => {
+              btn.textContent = "Select text";
+              if (resetTimer) clearTimeout(resetTimer);
+              resetTimer = setTimeout(() => {
+                btn.textContent = "Copy";
+              }, 1800);
+            }
+          );
+        });
+        headChildren.push(btn);
+      }
+
+      const wrapper = el("div", { className: `code-block code-block--${kind}` }, [
+        el("div", { className: "code-block-head" }, headChildren),
+      ]);
+      pre.parentNode.insertBefore(wrapper, pre);
+      wrapper.appendChild(pre);
     });
   }
 
@@ -299,9 +437,14 @@
       progressTrack,
     ]);
 
-    const firstSession = document.getElementById("setup") || document.getElementById("s1") || tasks[0];
-    if (firstSession && firstSession.parentNode) {
-      firstSession.parentNode.insertBefore(progressWrap, firstSession);
+    const progressSlot = document.getElementById("progress-slot");
+    if (progressSlot) {
+      progressSlot.appendChild(progressWrap);
+    } else {
+      const firstSession = document.getElementById("setup") || document.getElementById("s1") || tasks[0];
+      if (firstSession && firstSession.parentNode) {
+        firstSession.parentNode.insertBefore(progressWrap, firstSession);
+      }
     }
 
     function updateProgress() {
@@ -607,13 +750,13 @@
 
     NODES.forEach((node) => {
       const pad = `${0.45 + node.depth * 0.85}rem`;
-      const label = node.type === "dir" ? `▸ ${node.name}` : `· ${node.name}`;
 
       if (node.type === "dir") {
         const b1 = el("button", {
           type: "button",
           className: "path-node-btn",
-          textContent: label,
+          "data-type": "dir",
+          textContent: node.name,
         });
         b1.style.paddingLeft = pad;
         b1.addEventListener("click", () => {
@@ -627,7 +770,8 @@
       const b2 = el("button", {
         type: "button",
         className: "path-node-btn",
-        textContent: label,
+        "data-type": node.type,
+        textContent: node.name,
       });
       b2.style.paddingLeft = pad;
       b2.addEventListener("click", () => {
@@ -1283,6 +1427,7 @@
 
   function boot() {
     initNavHighlight();
+    initRailDrawer();
     initCopyButtons();
     initPredicts();
     initTasks();

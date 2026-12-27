@@ -33,7 +33,6 @@
 
 <main id="main">
 <section class="hero">
-  <p class="kicker">Day 1 of 5</p>
   <h1>Machine, code, history</h1>
   <p class="lede">By tonight you can tell a computer exactly what to do, run your code anywhere, and undo any mistake. AI helps from the first minute. You still own the result.</p>
   <aside class="rule">
@@ -164,7 +163,7 @@ ls lab                      # see what was made</code></pre>
   <p>Unix gives you small programs that each do one thing. The pipe <code>|</code> joins them. Switch stages on and watch a raw log turn into an answer.</p>
   <div class="widget" data-widget="pipeline"></div>
 
-  <h3>Ten commands and two safety habits</h3>
+  <h3>Commands to know and two safety habits</h3>
   <dl class="glossary">
     <div><dt>pwd · ls · cd</dt><dd>Where am I, what is here, move.</dd></div>
     <div><dt>mkdir · cp · mv</dt><dd>Make, copy, move or rename.</dd></div>
@@ -202,7 +201,6 @@ ls *.txt                       # * matches any run of characters</code></pre>
   <p><code>nano</code> is for quick fixes. For code, install VS Code. Windows users add its WSL extension, then type <code>code .</code> inside Ubuntu to open the current folder.</p>
 </aside>
 </div>
-  <h3>Predict first</h3>
   <fieldset class="predict" data-answer="2">
     <legend>A script runs <code>rm -rf "$BUILD_DIR"/*</code> but <code>BUILD_DIR</code> was never set. What does the shell try to delete?</legend>
     <label><input type="radio" name="q-rm" value="0"> Nothing, it stops with an error</label>
@@ -291,8 +289,8 @@ uv run marks.py</code></pre>
     <li><b>Files</b><span>Which folder is it run from?</span></li>
     <li><b>Settings</b><span>Which environment variables?</span></li>
   </ol>
-  <p>A <b>package</b> (or library) is code someone else wrote that you reuse. <code>import</code> brings it into your script. <code>uv</code> handles the first two. Put the requirements at the top of the script and anyone can run it with one command:</p>
-  <pre class="cmd"><code># /// script
+  <p>A <b>package</b> (or library) is code someone else wrote that you reuse. <code>import</code> brings it into your script. <code>uv</code> handles the first two. Put the requirements at the top of the script and anyone can run it with one command. Save this as <code>zen.py</code>, then run <code>uv run zen.py</code>:</p>
+  <pre class="cmd" data-label="Python file: zen.py"><code># /// script
 # requires-python = "&gt;=3.11"
 # dependencies = ["httpx"]
 # ///

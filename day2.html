@@ -85,8 +85,7 @@ print(data["full_name"], data["stargazers_count"])</code></pre>
 </article>
 <article class="task" data-id="t2-vault" data-level="core">
 <h4>Steal your own request</h4>
-<p>The page <a href="http://127.0.0.1:8000/vault">/vault</a> shows a code that it fetches in the background. Visiting that second address directly fails. Copy the request as cURL, make it work in the terminal, then rewrite it in Python.</p><pre class="prompt"><code>Here is a curl command from my own practice site. Rewrite it in Python
-with httpx, and tell me which header the server actually requires.</code></pre><pre class="cmd"><code>uv run day2.py check vault CODE</code></pre>
+<p>The page <a href="http://127.0.0.1:8000/vault">/vault</a> shows a code that it fetches in the background. Visiting that second address directly fails. Copy the request as cURL, make it work in the terminal, then rewrite it in Python.</p><pre class="prompt"><code>Here is a curl command from my own practice site. Rewrite it in Python with httpx, and tell me which header the server actually requires.</code></pre><pre class="cmd"><code>uv run day2.py check vault CODE</code></pre>
 <details class="hint"><summary>Stuck? Where to start</summary><p>In the Network tab, filter by <b>Fetch/XHR</b>. Remove headers from the cURL command one at a time to find which one matters.</p></details>
 </article>
 <article class="task" data-id="t2-api" data-level="stretch">
@@ -128,13 +127,10 @@ for book in page.css("article.product_pod")[:3]:
 <aside class="note work"><h4>Empty result?</h4><p>Print <code>r.status_code</code> and the first part of <code>r.text</code>. If the data is not in there, the page builds it with JavaScript. Look for an API in the Network tab, or use a <b>headless browser</b> such as Playwright: a real browser your code drives with no window.</p></aside>
 </div>
 <h3 id="s2-manners">Scrape politely and legally</h3>
-<dl class="glossary"><div><dt>robots.txt</dt><dd>A file at <code>/robots.txt</code> saying what automated visitors should leave alone. Read it.</dd></div><div><dt>Rate</dt><dd>Pause between requests. A few per second at most on a site you do not own.</dd></div><div><dt>Terms and privacy</dt><dd>Public does not mean free to reuse. Do not collect personal data.</dd></div><div><dt>Retries</dt><dd>Networks fail. Retry a few times with growing waits, then stop and report.</dd></div><div><dt>Cache</dt><dd>Save pages you fetched. While fixing your parser, read the saved copy.</dd></div></dl><fieldset class="predict" data-answer="2"><legend>Your scraper works on page 1. Before running it on 50,000 pages of a real site, what comes first?</legend><label><input type="radio" name="q-robots" value="0"> Add more threads so it finishes sooner</label><label><input type="radio" name="q-robots" value="1"> Nothing, public pages are free to take</label><label><input type="radio" name="q-robots" value="2"> Check its terms and robots.txt, look for an official API or download, and limit your rate</label><p class="why">An official API or download is usually faster, safer and more stable than scraping.</p></fieldset><h3 id="s2-tasks">Tasks</h3>
+<dl class="glossary"><div><dt>robots.txt</dt><dd>A file at <code>/robots.txt</code> saying what automated visitors should leave alone. Read it.</dd></div><div><dt>Rate</dt><dd>Pause between requests. A few per second at most on a site you do not own.</dd></div><div><dt>Terms and privacy</dt><dd>Public does not mean free to reuse. Do not collect personal data.</dd></div><div><dt>Retries</dt><dd>Networks fail. Retry a few times with growing waits, then stop and report.</dd></div><div><dt>Cache</dt><dd>Save pages you fetched. While fixing your parser, read the saved copy.</dd></div><div><dt>Identify yourself</dt><dd>Send a <code>User-Agent</code> header naming your script, so a site owner can tell what is calling.</dd></div></dl><fieldset class="predict" data-answer="2"><legend>Your scraper works on page 1. Before running it on 50,000 pages of a real site, what comes first?</legend><label><input type="radio" name="q-robots" value="0"> Add more threads so it finishes sooner</label><label><input type="radio" name="q-robots" value="1"> Nothing, public pages are free to take</label><label><input type="radio" name="q-robots" value="2"> Check its terms and robots.txt, look for an official API or download, and limit your rate</label><p class="why">An official API or download is usually faster, safer and more stable than scraping.</p></fieldset><h3 id="s2-tasks">Tasks</h3>
 <article class="task" data-id="t2-books" data-level="core">
 <h4>A thousand books</h4>
-<p>Save every book on books.toscrape.com to <code>books.csv</code> with the columns <code>title,price,rating</code>. Price is a plain number. Rating is 1 to 5.</p><pre class="prompt"><code>Extend this scraper to follow the "next" link through all pages of
-books.toscrape.com and write books.csv with title,price,rating.
-The rating is a word in the class of p.star-rating. Add a short delay
-between requests.</code></pre><pre class="cmd"><code>uv run day2.py check books books.csv</code></pre><p>Then open the file and compare three random rows with the website.</p>
+<p>Save every book on books.toscrape.com to <code>books.csv</code> with the columns <code>title,price,rating</code>. Price is a plain number. Rating is 1 to 5.</p><pre class="prompt"><code>Extend this scraper to follow the "next" link through all pages of books.toscrape.com and write books.csv with title,price,rating. The rating is a word in the class of p.star-rating. Add a short delay between requests.</code></pre><pre class="cmd"><code>uv run day2.py check books books.csv</code></pre><p>Then open the file and compare three random rows with the website.</p>
 <details class="hint"><summary>Stuck? Where to start</summary><p>Count the books per page and the number of pages first, so you know how many rows to expect.</p></details>
 </article>
 <article class="task" data-id="t2-sum" data-level="core">
@@ -195,15 +191,12 @@ duckdb.sql("""
 </article>
 <article class="task" data-id="t2-sales" data-level="core">
 <h4>Five questions, one messy file</h4>
-<p>Answer the five questions in <code>lab2/README.txt</code> about <code>lab2/sales.csv</code> using DuckDB. It has duplicates, mixed date formats, prices written as text and inconsistent spelling. Cross-check one answer by a second method, such as plain Python.</p><pre class="prompt"><code>Here are the first 20 lines of my CSV. List every kind of dirtiness you
-can see, then write DuckDB SQL to clean it. Do not drop any row without
-telling me the rule and how many rows it removes.</code></pre><pre class="cmd"><code>uv run day2.py check sales ROWS REVENUE TOP_REGION TOP_MONTH CUSTOMERS</code></pre>
+<p>Answer the five questions in <code>lab2/README.txt</code> about <code>lab2/sales.csv</code> using DuckDB. It has duplicates, mixed date formats, prices written as text and inconsistent spelling. Cross-check one answer by a second method, such as plain Python.</p><pre class="prompt"><code>Here are the first 20 lines of my CSV. List every kind of dirtiness you can see, then write DuckDB SQL to clean it. Do not drop any row without telling me the rule and how many rows it removes.</code></pre><pre class="cmd"><code>uv run day2.py check sales ROWS REVENUE TOP_REGION TOP_MONTH CUSTOMERS</code></pre>
 <details class="hint"><summary>Stuck? Where to start</summary><p>Run <code>DESCRIBE</code> first. Then <code>SELECT DISTINCT region</code>, and look at a few raw dates and prices.</p></details>
 </article>
 <article class="task" data-id="t2-chart" data-level="stretch">
 <h4>Catch the cheating chart</h4>
-<p>From your cleaned sales, plot revenue per region twice: once built to exaggerate the gap, once honestly. Show both to a classmate and ask what each one says.</p><pre class="prompt"><code>Plot this revenue-by-region table with matplotlib twice: one version
-that exaggerates differences and one honest version. Explain each trick.</code></pre>
+<p>From your cleaned sales, plot revenue per region twice: once built to exaggerate the gap, once honestly. Show both to a classmate and ask what each one says.</p><pre class="prompt"><code>Plot this revenue-by-region table with matplotlib twice: one version that exaggerates differences and one honest version. Explain each trick.</code></pre>
 
 </article>
 <article class="task" data-id="t2-image" data-level="stretch">

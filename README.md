@@ -1,6 +1,9 @@
-# TDS Bootcamp — Day 1
+# TDS Bootcamp
 
-A static, zero-dependency site for Day 1 of the TDS Bootcamp (*Machine, code, history*): Terminal, Python with `uv`, and Git. Includes interactive practice widgets and a single-file Python lab generator/checker (`lab.py`).
+A static, zero-dependency site for the TDS Bootcamp.
+
+- **Day 1** (*Machine, code, history*): Terminal, Python with `uv`, and Git (`lab.py`).
+- **Day 2** (*Web and data*): HTTP, scraping, DuckDB and charts (`day2.py`, local practice server, interactive widgets).
 
 ## Preview locally
 
@@ -8,12 +11,12 @@ A static, zero-dependency site for Day 1 of the TDS Bootcamp (*Machine, code, hi
 python3 -m http.server 8765
 ```
 
-Open <http://localhost:8765/> (or <http://localhost:8765/day1.html>) in your browser.
+Open <http://localhost:8765/> (or <http://localhost:8765/day1.html>, <http://localhost:8765/day2.html>) in your browser.
 
-To run the lab test suite:
+To run the lab test suites:
 
 ```bash
-python3 -m unittest test_lab -v
+python3 -m unittest test_lab test_day2 -v
 ```
 
 ## Publish with GitHub Pages

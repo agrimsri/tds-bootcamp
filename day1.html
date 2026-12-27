@@ -11,13 +11,25 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="topbar">
   <a href="index.html" class="brand">TDS Bootcamp</a>
-  <nav aria-label="Sessions">
-    <a href="#s1">1.1 Terminal</a>
-    <a href="#s2">1.2 Python</a>
-    <a href="#s3">1.3 Git</a>
-    <a href="#wrap">Wrap up</a>
-  </nav>
+  <span class="where">Day 1 of 5</span>
+  <button type="button" class="rail-toggle" aria-expanded="false" aria-controls="rail">Contents</button>
 </header>
+
+<div class="shell">
+<nav class="rail" id="rail" aria-label="On this page">
+  <ol>
+    <li><a href="#zero">Start from zero</a></li>
+    <li><a href="#setup">Set up your machine</a></li>
+    <li><a href="#s1">1.1 Terminal</a>
+      <ol><li><a href="#s1-anatomy">Read a command</a></li><li><a href="#s1-paths">Files and paths</a></li><li><a href="#s1-pipes">Pipes</a></li><li><a href="#s1-errors">When it fails</a></li><li><a href="#s1-tasks">Tasks</a></li></ol></li>
+    <li><a href="#s2">1.2 Python</a>
+      <ol><li><a href="#s2-read">Just enough Python</a></li><li><a href="#s2-env">Run it anywhere</a></li><li><a href="#s2-trace">Read a traceback</a></li><li><a href="#s2-tasks">Tasks</a></li></ol></li>
+    <li><a href="#s3">1.3 Git</a>
+      <ol><li><a href="#s3-first">Your first commit</a></li><li><a href="#s3-places">Where a change lives</a></li><li><a href="#s3-github">GitHub</a></li><li><a href="#s3-bisect">Find a bug</a></li><li><a href="#s3-tasks">Tasks</a></li></ol></li>
+    <li><a href="#wrap">Wrap up</a></li>
+  </ol>
+  <div id="progress-slot"></div>
+</nav>
 
 <main id="main">
 <section class="hero">
@@ -37,37 +49,118 @@
   </div>
 </section>
 
-<section class="setup" id="setup">
-  <h2>Set up in five minutes</h2>
-  <p>Linux and macOS: open Terminal. Windows: run <code>wsl --install</code> in PowerShell as administrator, restart, then open <em>Ubuntu</em>. All commands below run there.</p>
-  <pre class="cmd"><code>curl -LsSf https://astral.sh/uv/install.sh | sh
-sudo apt install -y git      # macOS: xcode-select --install</code></pre>
-  <p>Close the terminal, open it again, then build <em>your own</em> lab. Use your student email as the seed, so your answers are yours alone. Nothing is sent anywhere.</p>
-  <p><a class="button" href="lab.py" download>Download lab.py</a></p>
-  <pre class="cmd"><code>mkdir -p ~/tds &amp;&amp; cd ~/tds
-# move the downloaded lab.py into this folder, then:
-uv run lab.py setup you@example.com</code></pre>
+<section class="chapter" id="zero">
+  <h2>Start from zero</h2>
+<div class="row">
+<div class="body">
+<p>You normally use a computer by clicking. Today you also learn to use it by <b>typing instructions</b>. Typed instructions can be saved, repeated a thousand times, shared, and written by an AI for you to check.</p>
+<h3>What happens when you press Enter</h3>
+<ol class="flow">
+  <li><b>You type</b><span>a line of text in the <em>terminal</em>, the window.</span></li>
+  <li><b>The shell reads it</b><span>the program inside the window (bash or zsh) splits it into words.</span></li>
+  <li><b>A program runs</b><span>the first word names it. The other words tell it what to do.</span></li>
+  <li><b>Text comes back</b><span>a result, an error, or nothing at all.</span></li>
+</ol>
+</div>
+<aside class="note">
+  <h4>Words you will hear</h4>
+  <dl>
+    <dt>File</dt><dd>Named data saved on disk.</dd>
+    <dt>Folder or directory</dt><dd>A box holding files and other folders. Same thing, two names.</dd>
+    <dt>Program</dt><dd>A file of instructions the computer can run.</dd>
+    <dt>Script</dt><dd>A short program you read and run as plain text.</dd>
+    <dt>Server</dt><dd>A computer, or program, that waits for requests and answers them.</dd>
+    <dt>AI model (LLM)</dt><dd>A program that continues text. It is often right and always sounds sure.</dd>
+  </dl>
+</aside>
+</div>
+<div class="row">
+<div class="body">
+<h3>Keys that save you</h3>
+<table>
+  <caption>Learn these before anything else</caption>
+  <thead><tr><th>Press</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>Enter</kbd></td><td>Run the line.</td></tr>
+    <tr><td><kbd>Ctrl</kbd> + <kbd>C</kbd></td><td>Stop whatever is running. Your way out when stuck.</td></tr>
+    <tr><td><kbd>q</kbd></td><td>Leave a full-screen reader, such as the one <code>git log</code> opens.</td></tr>
+    <tr><td><kbd>↑</kbd></td><td>Bring back the previous command.</td></tr>
+    <tr><td><kbd>Tab</kbd></td><td>Finish a file name for you. Fewer typos.</td></tr>
+    <tr><td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd></td><td>Paste (macOS: <kbd>Cmd</kbd> + <kbd>V</kbd>).</td></tr>
+  </tbody>
+</table>
+<h3>How to read the code boxes here</h3>
+<p>A <b>command</b> box goes in your terminal. A <b>prompt</b> box goes in an AI chat. Text after <code>#</code> is a comment for you, and the computer ignores it. CAPITAL words such as <code>COMMIT_HASH</code> are blanks to replace with your own value.</p>
+</div>
+<aside class="note">
+  <h4>Which AI?</h4>
+  <p>Any chat assistant you already have. Tasks do not depend on a paid plan.</p>
+  <p>Give it three things: <b>your goal</b>, <b>what you ran</b>, and the <b>exact output</b>, copied and not retyped.</p>
+  <p>Then ask: “What does each part do, and what could it destroy?”</p>
+</aside>
+</div>
+</section>
+
+<section class="chapter" id="setup">
+  <h2>Set up your machine</h2>
+<div class="row">
+<div class="body">
+<ol class="steps">
+  <li><h4>Open a terminal</h4>
+    <p><b>Linux:</b> open the app called Terminal. <b>macOS:</b> press <kbd>Cmd</kbd> + <kbd>Space</kbd>, type Terminal. <b>Windows:</b> open PowerShell as administrator, run the line below, restart, then open the app called <em>Ubuntu</em> and choose a username and password. From then on, work only in Ubuntu.</p>
+    <pre class="cmd"><code>wsl --install      # Windows only, in PowerShell</code></pre></li>
+  <li><h4>Install the two tools</h4>
+    <p><code>uv</code> runs Python. <code>git</code> keeps history. Run the block that matches your system.</p>
+    <pre class="cmd"><code># Ubuntu (including Windows users)
+sudo apt update
+sudo apt install -y git curl nano
+curl -LsSf https://astral.sh/uv/install.sh | sh</code></pre>
+    <pre class="cmd"><code># macOS
+xcode-select --install
+curl -LsSf https://astral.sh/uv/install.sh | sh</code></pre></li>
+  <li><h4>Close the terminal, open it again, and check</h4>
+    <pre class="cmd"><code>git --version
+uv --version</code></pre>
+    <p>Each prints a version number. <code>command not found</code> means that install did not finish: repeat it and read its last lines.</p></li>
+  <li><h4>Build your own practice lab</h4>
+    <p>Use your student email as the seed, so your answers differ from your neighbour’s. The lab script sends nothing anywhere.</p>
+    <pre class="cmd"><code>mkdir -p ~/tds              # make a folder called tds in your home folder
+cd ~/tds                    # go into it
+curl -LO https://agrimsri.github.io/tds-bootcamp/lab.py
+uv run lab.py setup you@example.com
+ls lab                      # see what was made</code></pre>
+    <p><a href="lab.py" download>Or download lab.py with the browser</a>. Every task today assumes you are in <code>~/tds</code>.</p></li>
+</ol>
+</div>
+<aside class="note warn">
+  <h4>Normal, not broken</h4>
+  <ul>
+    <li><code>sudo</code> means “run as administrator”. It asks for your password and <b>shows nothing</b> while you type.</li>
+    <li>Many commands print nothing when they succeed.</li>
+  </ul>
+</aside>
+</div>
 </section>
 
 <!-- ============ 1.1 ============ -->
-<section class="session" id="s1">
+<section class="chapter session" id="s1">
   <header>
     <p class="kicker">Session 1.1</p>
     <h2>The terminal, with AI beside you</h2>
     <p class="why-work"><b>At work:</b> servers, pipelines and AI agents all live in a shell. If you cannot read what an agent is about to run, you cannot approve it.</p>
   </header>
 
-  <h3>A command is a sentence</h3>
-  <p>Verb, adverbs, object. Point at each part.</p>
+  <h3 id="s1-anatomy">A command is a sentence</h3>
+  <p>The first word is the program, like a verb. Words starting with <code>-</code> are <b>flags</b>, which change how it behaves. The rest are <b>arguments</b>, the things it acts on. Spaces separate words, so a name containing a space needs quotes. Point at each part.</p>
   <div class="widget" data-widget="anatomy">
     <code><span data-explain="The program to run: the verb.">grep</span> <span data-explain="Flag: ignore upper and lower case.">-i</span> <span data-explain="Flag: show line numbers.">-n</span> <span data-explain="Argument: the text to look for. Quotes keep it as one piece.">"timeout"</span> <span data-explain="Argument: where to look. A path relative to where you are.">logs/server.log</span> <span data-explain="Pipe: hand the output to the next program.">|</span> <span data-explain="Another program: keep only the first 5 lines.">head -n 5</span></code>
   </div>
 
-  <h3>Where am I?</h3>
+  <h3 id="s1-paths">Where am I?</h3>
   <p>Files form a tree. An <b>absolute path</b> starts at the root <code>/</code>. A <b>relative path</b> starts where you stand. <code>.</code> is here, <code>..</code> is one level up, <code>~</code> is home. Click around: set where you stand, then pick a target.</p>
   <div class="widget" data-widget="paths"></div>
 
-  <h3>Small tools, joined by pipes</h3>
+  <h3 id="s1-pipes">Small tools, joined by pipes</h3>
   <p>Unix gives you small programs that each do one thing. The pipe <code>|</code> joins them. Switch stages on and watch a raw log turn into an answer.</p>
   <div class="widget" data-widget="pipeline"></div>
 
@@ -84,6 +177,31 @@ uv run lab.py setup you@example.com</code></pre>
   </dl>
   <p><b>Habit 1:</b> <code>echo</code> before you destroy. <b>Habit 2:</b> <code>command --help</code> is often faster than searching.</p>
 
+  <h3 id="s1-errors">When it fails</h3>
+<div class="row">
+<div class="body">
+<table>
+  <caption>Four messages you will meet today</caption>
+  <thead><tr><th>You see</th><th>It means</th><th>Try</th></tr></thead>
+  <tbody>
+    <tr><td><code>command not found</code></td><td>No program by that name on your PATH.</td><td>Check spelling, then whether it is installed.</td></tr>
+    <tr><td><code>No such file or directory</code></td><td>The path is wrong from where you stand.</td><td><code>pwd</code>, then <code>ls</code>.</td></tr>
+    <tr><td><code>Permission denied</code></td><td>You may not read, write or run that.</td><td><code>ls -l</code>. Do not reach for <code>sudo</code> first.</td></tr>
+    <tr><td>Stuck, with <code>&gt;</code> at the start of the line</td><td>A quote was opened and never closed.</td><td><kbd>Ctrl</kbd> + <kbd>C</kbd></td></tr>
+  </tbody>
+</table>
+<h3>Making and editing a file</h3>
+<pre class="cmd"><code>echo "buy milk" &gt; todo.txt     # create (or replace) a file
+echo "call home" &gt;&gt; todo.txt   # add a line
+cat todo.txt                   # show it
+nano todo.txt                  # edit: Ctrl+O saves, Enter confirms, Ctrl+X leaves
+ls *.txt                       # * matches any run of characters</code></pre>
+</div>
+<aside class="note work">
+  <h4>Use a real editor too</h4>
+  <p><code>nano</code> is for quick fixes. For code, install VS Code. Windows users add its WSL extension, then type <code>code .</code> inside Ubuntu to open the current folder.</p>
+</aside>
+</div>
   <h3>Predict first</h3>
   <fieldset class="predict" data-answer="2">
     <legend>A script runs <code>rm -rf "$BUILD_DIR"/*</code> but <code>BUILD_DIR</code> was never set. What does the shell try to delete?</legend>
@@ -93,7 +211,7 @@ uv run lab.py setup you@example.com</code></pre>
     <p class="why">An unset variable becomes empty, so the line is <code>rm -rf /*</code>. Add <code>set -u</code> to scripts, or write <code>"${BUILD_DIR:?}"</code>, which stops if it is empty. Never run it to find out.</p>
   </fieldset>
 
-  <h3>Tasks</h3>
+  <h3 id="s1-tasks">Tasks</h3>
   <article class="task" data-id="t-rename" data-level="core">
     <h4>500 badly named files</h4>
     <p><code>lab/photos/</code> has names like <code>IMG 07-03-2025 goa (12).txt</code> (day-month-year). Rename every file to <code>2025-03-07_goa_12.txt</code> (year-month-day, then the place, then the number). One command or one short script. Print the new names first, rename second.</p>
@@ -101,11 +219,13 @@ uv run lab.py setup you@example.com</code></pre>
 I want "2025-03-07_goa_12.txt". Give me a bash loop that only PRINTS
 old -> new first. Explain each part in one line.</code></pre>
     <pre class="cmd"><code>uv run lab.py check rename</code></pre>
+    <details class="hint"><summary>Stuck? Where to start</summary><p><code>cd ~/tds/lab/photos</code> and <code>ls | head</code>. Look at three names and write down which piece is the day, month, year, place and number. Come back to <code>~/tds</code> before running the check.</p></details>
   </article>
   <article class="task" data-id="t-log" data-level="core">
     <h4>Who is hammering the server?</h4>
     <p>In <code>lab/server.log</code>, find the IP with the most requests, and count the requests that returned a 5xx status. Then confirm one of the two numbers a second way.</p>
     <pre class="cmd"><code>uv run lab.py check log TOP_IP COUNT_5XX</code></pre>
+    <details class="hint"><summary>Stuck? Where to start</summary><p><code>head -3 lab/server.log</code> first. Which column is the IP address and which is the status? The pipeline builder above is nearly the whole answer. “5xx” means any status from 500 to 599.</p></details>
   </article>
   <article class="task" data-id="t-record" data-level="core">
     <h4>Record your work</h4>
@@ -113,6 +233,7 @@ old -> new first. Explain each part in one line.</code></pre>
     <pre class="cmd"><code>uvx asciinema rec day1.cast     # type exit to stop
 uvx asciinema play day1.cast
 uv run lab.py check record day1.cast</code></pre>
+    <details class="hint"><summary>Stuck? Where to start</summary><p>Run the first command, work as usual, then type <code>exit</code>. The file <code>day1.cast</code> now holds your session.</p></details>
   </article>
   <article class="task" data-id="t-danger" data-level="stretch">
     <h4>Break the AI's command</h4>
@@ -121,21 +242,56 @@ uv run lab.py check record day1.cast</code></pre>
 </section>
 
 <!-- ============ 1.2 ============ -->
-<section class="session" id="s2">
+<section class="chapter session" id="s2">
   <header>
     <p class="kicker">Session 1.2</p>
     <h2>Python that runs anywhere</h2>
     <p class="why-work"><b>At work:</b> "it works on my machine" costs teams days. A script that carries its own requirements does not.</p>
   </header>
 
-  <h3>Why it breaks on the other laptop</h3>
+  <h3 id="s2-read">Just enough Python to read it</h3>
+<div class="row">
+<div class="body">
+<p>AI will write much of your Python. Your job is to <b>read</b> it. These few ideas cover most short scripts.</p>
+<pre class="cmd"><code>cat &gt; marks.py &lt;&lt;'END'
+marks = {"asha": 72, "ravi": 38, "meena": 91}   # dictionary: name -&gt; value
+passed = []                                     # list: items in order
+
+def is_pass(score):                             # function: a named step
+    return score &gt;= 40                          # indentation shows what is inside
+
+for name, score in marks.items():               # loop: once per item
+    if is_pass(score):                          # decision
+        passed.append(name)
+
+print(f"{len(passed)} passed: {passed}")        # f-string: values inside text
+END
+uv run marks.py</code></pre>
+<pre class="out"><code>2 passed: ['asha', 'meena']</code></pre>
+</div>
+<aside class="note">
+  <h4>Types that bite</h4>
+  <p><code>"5" + "5"</code> is <code>"55"</code>. <code>5 + 5</code> is <code>10</code>.</p>
+  <p>Anything read from a file, a web page or the keyboard arrives as <b>text</b>. Convert it with <code>int()</code> or <code>float()</code> before doing arithmetic.</p>
+  <p>Lists count from zero: the first item is <code>items[0]</code>.</p>
+</aside>
+</div>
+<fieldset class="predict" data-answer="0">
+    <legend>In <code>marks.py</code>, you change <code>score &gt;= 40</code> to <code>score &gt; 72</code>. What prints?</legend>
+    <label><input type="radio" name="q-py" value="0"> 1 passed: ['meena']</label>
+    <label><input type="radio" name="q-py" value="1"> 2 passed: ['asha', 'meena']</label>
+    <label><input type="radio" name="q-py" value="2"> An error</label>
+    <p class="why">72 is not greater than 72. The difference between &gt; and &gt;= is a classic silent bug: no error, wrong answer. Edit the file and confirm.</p>
+  </fieldset>
+
+  <h3 id="s2-env">Why it breaks on the other laptop</h3>
   <ol class="flow">
     <li><b>Interpreter</b><span>Which Python runs it? There may be several.</span></li>
     <li><b>Packages</b><span>Which libraries, which versions?</span></li>
     <li><b>Files</b><span>Which folder is it run from?</span></li>
     <li><b>Settings</b><span>Which environment variables?</span></li>
   </ol>
-  <p><code>uv</code> pins the first two. Put the requirements at the top of the script and anyone can run it with one command:</p>
+  <p>A <b>package</b> (or library) is code someone else wrote that you reuse. <code>import</code> brings it into your script. <code>uv</code> handles the first two. Put the requirements at the top of the script and anyone can run it with one command:</p>
   <pre class="cmd"><code># /// script
 # requires-python = "&gt;=3.11"
 # dependencies = ["httpx"]
@@ -149,15 +305,17 @@ print(httpx.get("https://api.github.com/zen").text)</code></pre>
     <div><dt>uvx · npx</dt><dd>Run a tool once without installing it (Python, JavaScript).</dd></div>
   </dl>
 
-  <h3>Read the traceback from the bottom</h3>
+  <h3 id="s2-trace">Read the traceback from the bottom</h3>
+  <p>A <b>traceback</b> is what Python prints when it gives up.</p>
   <p>The last line says <em>what</em> went wrong. The frames above say <em>how you got there</em>. Click the line you should fix.</p>
   <div class="widget" data-widget="traceback"></div>
 
-  <h3>Tasks</h3>
+  <h3 id="s2-tasks">Tasks</h3>
   <article class="task" data-id="t-fix" data-level="core">
     <h4>Three broken scripts</h4>
     <p>Fix <code>lab/broken/a.py</code>, <code>b.py</code> and <code>c.py</code>. For each, write the cause in one line before asking any AI. One has no error message at all, only a wrong answer.</p>
     <pre class="cmd"><code>uv run lab.py check fix</code></pre>
+    <details class="hint"><summary>Stuck? Where to start</summary><p>Run one script at a time, for example <code>uv run lab/broken/a.py</code>. Read the last line of the error. Open the file with <code>nano</code>.</p></details>
   </article>
   <article class="task" data-id="t-ship" data-level="core">
     <h4>Ship it to a classmate</h4>
@@ -165,6 +323,7 @@ print(httpx.get("https://api.github.com/zen").text)</code></pre>
     <pre class="prompt"><code>Write a single-file Python script with inline uv metadata that takes a
 city name and prints the current temperature using Open-Meteo.
 Handle an unknown city with a clear message and a non-zero exit code.</code></pre>
+    <details class="hint"><summary>Stuck? Where to start</summary><p>Weather services want latitude and longitude, not a city name. Open-Meteo has a second, “geocoding” address that converts one into the other.</p></details>
   </article>
   <article class="task" data-id="t-tests" data-level="stretch">
     <h4>The tests passed. So what?</h4>
@@ -173,14 +332,37 @@ Handle an unknown city with a clear message and a non-zero exit code.</code></pr
 </section>
 
 <!-- ============ 1.3 ============ -->
-<section class="session" id="s3">
+<section class="chapter session" id="s3">
   <header>
     <p class="kicker">Session 1.3</p>
     <h2>Git: your undo button for everything</h2>
     <p class="why-work"><b>At work:</b> nothing ships without it. When an AI edits twenty files, <code>git diff</code> is how you find out what it really did.</p>
   </header>
 
-  <h3>Four places a change can be</h3>
+  <h3 id="s3-first">Your first commit</h3>
+<div class="row">
+<div class="body">
+<p>A <b>repository</b> (repo) is a folder whose history Git records. A <b>commit</b> is one saved snapshot with a message saying why. Tell Git who you are once, then practise on a throwaway folder.</p>
+<pre class="cmd"><code>git config --global user.name "Your Name"
+git config --global user.email "you@example.com"
+git config --global init.defaultBranch main</code></pre>
+<pre class="cmd"><code>mkdir ~/tds/first &amp;&amp; cd ~/tds/first
+git init                          # start recording this folder
+echo "v1" &gt; notes.txt
+git add notes.txt                 # choose what goes in the snapshot
+git commit -m "Add notes"         # take it
+echo "v2" &gt;&gt; notes.txt
+git diff                          # see exactly what changed
+git restore notes.txt             # throw that change away
+git log --oneline                 # the history (q to leave)
+cd ~/tds</code></pre>
+</div>
+<aside class="note warn">
+  <h4>Your email is visible</h4>
+  <p>The name and email you set are stored inside every commit. Anyone who can see the repo can read them. GitHub offers a private “noreply” address under Settings, then Emails.</p>
+</aside>
+</div>
+  <h3 id="s3-places">Four places a change can be</h3>
   <p>A commit is a snapshot of the whole project. Press the buttons and watch where the change goes.</p>
   <div class="widget" data-widget="gitflow"></div>
 
@@ -195,8 +377,32 @@ Handle an unknown city with a clear message and a non-zero exit code.</code></pr
     <div><dt>.gitignore</dt><dd>Files Git must never track, such as <code>.env</code>.</dd></div>
   </dl>
 
-  <h3>Find the bug in 5 tries, not 40</h3>
+  <h3 id="s3-github">Put it on GitHub</h3>
+<div class="row">
+<div class="body">
+<p><b>Git</b> is the tool on your machine. <b>GitHub</b> is a website that stores a copy of the repo, called a <b>remote</b>. <code>push</code> sends your commits there. <code>pull</code> brings others’ commits back.</p>
+<ol class="steps">
+  <li><h4>Create a free account</h4><p>At github.com.</p></li>
+  <li><h4>Install and sign in with the GitHub CLI</h4>
+    <pre class="cmd"><code>sudo apt install -y gh      # macOS: install from cli.github.com
+gh auth login               # choose GitHub.com, HTTPS, browser</code></pre></li>
+  <li><h4>Publish a repo, from inside its folder</h4>
+    <pre class="cmd"><code>gh repo create my-first-repo --private --source=. --push</code></pre></li>
+</ol>
+</div>
+<aside class="note warn">
+  <h4>Before every push</h4>
+  <p>Run <code>git status</code> and read the list. Passwords, keys and other people’s data must not be in it.</p>
+  <p>Put secret files such as <code>.env</code> in <code>.gitignore</code> <em>before</em> the first commit.</p>
+</aside>
+</div>
+  <h3 id="s3-bisect">Find the bug in 5 tries, not 40</h3>
   <p>Something broke in one of 40 commits. Test the middle one. Half the suspects disappear each time. That is <code>git bisect</code>. Find the first bad commit.</p>
+  <pre class="cmd"><code>git bisect start
+git bisect bad                 # where you are now is broken
+git bisect good OLD_HASH       # this old commit worked
+# run your test, then type: git bisect good   or   git bisect bad
+git bisect reset               # when done, go back</code></pre>
   <div class="widget" data-widget="bisect"></div>
 
   <fieldset class="predict" data-answer="1">
@@ -207,16 +413,18 @@ Handle an unknown city with a clear message and a non-zero exit code.</code></pr
     <p class="why">History keeps every snapshot, and bots scan public pushes. Revoke the key first. Cleaning history comes second.</p>
   </fieldset>
 
-  <h3>Tasks</h3>
+  <h3 id="s3-tasks">Tasks</h3>
   <article class="task" data-id="t-bisect" data-level="core">
     <h4>Who broke it?</h4>
     <p><code>lab/mystery/</code> is a repository with 40 commits. <code>python3 test.py</code> passes at the start and fails now. Find the first bad commit. Use <code>git bisect</code>, then read its diff and say what changed.</p>
     <pre class="cmd"><code>uv run lab.py check bisect COMMIT_HASH</code></pre>
+    <details class="hint"><summary>Stuck? Where to start</summary><p><code>cd lab/mystery</code>, then <code>git log --oneline</code>. The oldest commit is at the bottom.</p></details>
   </article>
   <article class="task" data-id="t-conflict" data-level="core">
     <h4>Two people, one line</h4>
     <p>In <code>lab/conflict/</code>, merge the branch <code>feature</code> into <code>main</code>. Keep <b>both</b> intentions, not just one side. Commit, then push to a new GitHub repository.</p>
     <pre class="cmd"><code>uv run lab.py check conflict</code></pre>
+    <details class="hint"><summary>Stuck? Where to start</summary><p><code>cd lab/conflict</code>, <code>git switch main</code>, <code>git merge feature</code>. Git marks the clash with <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code> and <code>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</code>. Edit the file into what you want, delete the markers, <code>git add</code> it, <code>git commit</code>.</p></details>
   </article>
   <article class="task" data-id="t-secret" data-level="stretch">
     <h4>The deleted secret</h4>
@@ -225,7 +433,7 @@ Handle an unknown city with a clear message and a non-zero exit code.</code></pr
   </article>
 </section>
 
-<section class="wrap" id="wrap">
+<section class="chapter wrap" id="wrap">
   <h2>Wrap up</h2>
   <h3>Error Museum</h3>
   <p>Post your best error of the day on the forum: the exact text, what you thought it meant, what it really meant.</p>
@@ -238,5 +446,6 @@ Handle an unknown city with a clear message and a non-zero exit code.</code></pr
   <p class="next">Day 2: how the web talks, and how to get data out of it.</p>
 </section>
 </main>
+</div>
 </body>
 </html>
